@@ -1,11 +1,8 @@
 import { Hono } from 'hono'
-
-type Bindings = {
-  DB: D1Database
-}
+import { apiRoutes } from './routes'
+import type { Bindings } from './types/bindings'
 
 const app = new Hono<{ Bindings: Bindings }>()
-
-app.get('/api/health', (c) => c.json({ ok: true }))
-
+app.route('/api', apiRoutes)
+app.notFound(c => c.json({ error: 'Not found' }, 404))
 export default app

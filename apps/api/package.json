@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "create-admin": "node scripts/create-admin.mjs",
     "check": "tsc --noEmit"
   },
   "dependencies": {

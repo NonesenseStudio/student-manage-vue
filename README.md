@@ -2,11 +2,11 @@
 
 一个用于个人项目展示的学生信息管理系统，采用 Vue 3 构建前端，使用 Hono 和 Cloudflare Workers 提供服务，并选用 Cloudflare D1 作为数据库。
 
-项目目前处于初始化阶段：前后端基础配置已完成，首页仍为默认示例页面。学生信息管理、数据库表结构、认证授权和业务接口尚未实现。
+项目目前处于初始化阶段，已实现基础用户和班级表以及账号登录。首页为基础占位页面，学生和教师资料管理待开发。
 
 ## 技术栈
 
-- 前端：Vue 3、TypeScript、Vite、Naive UI、Pinia、Vue Router、`@vicons/ionicons5`
+- 前端：Vue 3、TypeScript、Vite、Naive UI、Pinia、Vue Router、Axios、`@vicons/ionicons5`
 - 后端：Hono、Cloudflare Workers
 - 数据库：Cloudflare D1
 - 包管理：pnpm
@@ -16,8 +16,14 @@
 ```text
 apps/
   web/                  Vue 前端应用
+    src/api/            Axios 客户端和业务接口
   api/                  Hono Worker 应用
     src/index.ts        Worker 入口
+    src/routes/         API 路由和 HTTP 请求处理
+    src/services/       认证、密码和验证码服务
+    src/types/          Worker 绑定类型
+    migrations/         D1 迁移
+    scripts/            本地管理员初始化
     wrangler.jsonc      Worker、静态资源和 D1 配置
 docs/                   项目文档
 package.json            根目录运行脚本
@@ -42,6 +48,15 @@ pnpm build
 
 前端和后端分别维护依赖及锁文件。`pnpm build` 会构建前端并检查前后端 TypeScript 类型；首次启动 Worker 前需要先构建前端，以生成静态资源目录。
 
+### 初始化本地登录账号
+
+```powershell
+pnpm --dir apps/api exec wrangler d1 migrations apply DB --local
+pnpm --dir apps/api create-admin
+```
+
+脚本将创建用户名为 `admin` 的本地管理员，随机生成的密码会显示在终端。可以用 `pnpm --dir apps/api create-admin 你的用户名` 指定其他用户名。如果 `apps/api/.dev.vars` 尚未创建，脚本会生成独立的 JWT 签名密钥和密码密钥。重启正在运行的 Worker 后，新配置会生效。
+
 ### 启动服务
 
 在项目根目录打开两个终端，分别执行：
@@ -58,20 +73,21 @@ pnpm --dir apps/web dev
 
 访问 Vite 终端输出的地址进行前端开发。Vite 将 `/api` 请求代理到本地 Worker（`127.0.0.1:8787`）；访问 `/api/health` 应返回 `{"ok":true}`。也可以访问 Wrangler 输出的地址，查看构建后的前端。
 
-本地 D1 数据保存在 `apps/api/.wrangler/`，不会自动写入远程数据库。当前尚无业务数据表或数据库迁移。
+访问 `/login`，使用初始化时终端显示的账号、密码和页面验证码登录。本地 D1 数据保存在 `apps/api/.wrangler/`，不会自动写入远程数据库。
 
 ## Cloudflare 部署准备
 
-Worker 同时提供前端静态文件和 `/api` 路由。部署前需要准备 Cloudflare 账号及 D1 数据库，并将 `apps/api/wrangler.jsonc` 中的 `database_name` 和 `database_id` 更新为实际值。配置中的全零 ID 仅用于本地开发。
+Worker 同时提供前端静态文件和 `/api` 路由。部署前需要准备 Cloudflare 账号及 D1 数据库，将 `apps/api/wrangler.jsonc` 中的 `database_name` 和 `database_id` 更新为实际值，并为 Worker 分别配置随机的 `JWT_SECRET` 和 `PASSWORD_PEPPER`。
 
 配置完成后，在项目根目录执行：
 
 ```bash
 pnpm build
+pnpm --dir apps/api exec wrangler d1 migrations apply DB --remote
 pnpm --dir apps/api exec wrangler deploy
 ```
 
-项目尚未完成正式部署，业务数据模型、访问控制和数据保护方案仍待设计。
+项目尚未完成正式部署。远程管理员开户、目标 Workers 套餐验证、资料管理权限和数据保护方案仍待完善。
 
 ## 常用命令
 
@@ -81,6 +97,7 @@ pnpm --dir apps/api exec wrangler deploy
 | `pnpm --dir apps/web dev` | 启动前端开发服务器 |
 | `pnpm build` | 构建前端并检查前后端类型 |
 | `pnpm check` | 检查后端 TypeScript 类型 |
+| `pnpm --dir apps/api create-admin` | 新建本地管理员并生成随机密码 |
 
 根目录的 `pnpm test` 目前是返回失败的占位命令，项目尚无业务自动化测试。
 
