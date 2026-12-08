@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "student-manage",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "student-manage-local",
+      // Local development only. Replace with the real database ID before deployment.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}
