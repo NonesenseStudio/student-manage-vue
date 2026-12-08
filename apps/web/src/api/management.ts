@@ -28,7 +28,7 @@ export type AccountInput = {
 export type RoleInput = { code: string; name: string; description: string };
 
 export async function getUsers(params: Record<string, unknown>) {
-  return (await apiClient.get<Page<Account>>("/users", { params })).data;
+  return (await apiClient.post<Page<Account>>("/users/page", params)).data;
 }
 export async function getUser(id: string) {
   return (
@@ -45,7 +45,7 @@ export const deleteUser = (id: string) =>
   apiClient.delete(`/users/${encodeURIComponent(id)}`);
 
 export async function getRoles(params: Record<string, unknown>) {
-  return (await apiClient.get<Page<Role>>("/roles", { params })).data;
+  return (await apiClient.post<Page<Role>>("/roles/page", params)).data;
 }
 export async function getRole(id: string) {
   return (

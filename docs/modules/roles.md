@@ -7,7 +7,7 @@
 ## 代码入口、接口与依赖
 
 - [角色和关联表迁移](../../apps/api/migrations/0003_roles.sql)：创建 `roles`、`user_roles`，初始化三个内置角色并关联已有账号。
-- [管理接口](../../apps/api/src/routes/management.ts)：`/api/roles` 提供列表、新增，`/api/roles/:id` 提供详情、更新、删除；用户新增与更新接口接受 `roleIds`。
+- [管理接口](../../apps/api/src/routes/management.ts)：`POST /api/roles/page` 提供分页列表，`POST /api/roles` 提供新增，`/api/roles/:id` 提供详情、更新、删除；用户新增与更新接口接受 `roleIds`。
 - [前端接口](../../apps/web/src/api/management.ts)、[角色页面](../../apps/web/src/views/System/Role/role.vue)、[用户页面](../../apps/web/src/views/System/User/user.vue)：角色管理和账号角色分配。
 - [路由](../../apps/web/src/router/index.ts)和[主布局](../../apps/web/src/layouts/MainLayout.vue)：管理员可访问和看到管理入口。
 

@@ -30,9 +30,7 @@ const props = withDefaults(
     formDialogWidth?: string | number;
     formLoading?: boolean;
     pagination?: boolean;
-    fetchData?: (
-      params: CrudRecord,
-    ) => Promise<{
+    fetchData?: (params: CrudRecord) => Promise<{
       data: { records: CrudRecord[]; total: number } | CrudRecord[];
     }>;
     addMethod?: (data: CrudRecord) => Promise<unknown>;

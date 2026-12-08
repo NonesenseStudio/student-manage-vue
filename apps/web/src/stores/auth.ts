@@ -1,27 +1,27 @@
-import { acceptHMRUpdate, defineStore } from 'pinia'
-import { shallowRef } from 'vue'
-import * as authApi from '@/api/auth'
-import type { LoginInput, User } from '@/api/auth'
+import { acceptHMRUpdate, defineStore } from "pinia";
+import { shallowRef } from "vue";
+import * as authApi from "@/api/auth";
+import type { LoginInput, User } from "@/api/auth";
 
-export const useAuthStore = defineStore('auth', () => {
-  const user = shallowRef<User | null>(null)
+export const useAuthStore = defineStore("auth", () => {
+  const user = shallowRef<User | null>(null);
 
   async function refreshSession() {
-    user.value = await authApi.getCurrentUser()
+    user.value = await authApi.getCurrentUser();
   }
 
   async function login(input: LoginInput) {
-    user.value = await authApi.login(input)
+    user.value = await authApi.login(input);
   }
 
   async function logout() {
-    await authApi.logout()
-    user.value = null
+    await authApi.logout();
+    user.value = null;
   }
 
-  return { user, refreshSession, login, logout }
-})
+  return { user, refreshSession, login, logout };
+});
 
 if (import.meta.hot) {
-  import.meta.hot.accept(acceptHMRUpdate(useAuthStore, import.meta.hot))
+  import.meta.hot.accept(acceptHMRUpdate(useAuthStore, import.meta.hot));
 }

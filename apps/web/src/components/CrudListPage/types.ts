@@ -2,7 +2,17 @@ import type { Component, VNodeChild } from "vue";
 import type { FormItemRule, SelectOption, TreeSelectOption } from "naive-ui";
 
 export type CrudRecord = Record<string, any>;
-export type FormItemType = "input" | "textarea" | "number" | "select" | "tree-select" | "date" | "daterange" | "switch" | "radio" | "custom";
+export type FormItemType =
+  | "input"
+  | "textarea"
+  | "number"
+  | "select"
+  | "tree-select"
+  | "date"
+  | "daterange"
+  | "switch"
+  | "radio"
+  | "custom";
 
 export interface FormItemConfig {
   field: string;
@@ -14,7 +24,8 @@ export interface FormItemConfig {
   defaultValue?: any;
   required?: boolean;
   rules?: FormItemRule | FormItemRule[];
-  visible?: boolean | ((data: CrudRecord, context: { isEdit: boolean }) => boolean);
+  visible?:
+    boolean | ((data: CrudRecord, context: { isEdit: boolean }) => boolean);
   disabled?: boolean;
   disableOnEdit?: boolean;
   passFormData?: boolean;
@@ -55,7 +66,9 @@ export interface ColumnConfig {
 }
 
 export interface CrudApi {
-  page?: (params: CrudRecord) => Promise<{ data: { records: CrudRecord[]; total: number } }>;
+  page?: (
+    params: CrudRecord,
+  ) => Promise<{ data: { records: CrudRecord[]; total: number } }>;
   list?: (params: CrudRecord) => Promise<{ data: CrudRecord[] }>;
   create?: (data: CrudRecord) => Promise<unknown>;
   update?: (id: any, data: CrudRecord) => Promise<unknown>;

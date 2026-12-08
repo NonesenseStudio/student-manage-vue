@@ -91,12 +91,12 @@ pnpm --dir apps/api exec wrangler deploy
 
 ## 常用命令
 
-| 命令 | 用途 |
-| --- | --- |
-| `pnpm dev` | 启动本地 Worker |
-| `pnpm --dir apps/web dev` | 启动前端开发服务器 |
-| `pnpm build` | 构建前端并检查前后端类型 |
-| `pnpm check` | 检查后端 TypeScript 类型 |
+| 命令                               | 用途                         |
+| ---------------------------------- | ---------------------------- |
+| `pnpm dev`                         | 启动本地 Worker              |
+| `pnpm --dir apps/web dev`          | 启动前端开发服务器           |
+| `pnpm build`                       | 构建前端并检查前后端类型     |
+| `pnpm check`                       | 检查后端 TypeScript 类型     |
 | `pnpm --dir apps/api create-admin` | 新建本地管理员并生成随机密码 |
 
 根目录的 `pnpm test` 目前是返回失败的占位命令，项目尚无业务自动化测试。

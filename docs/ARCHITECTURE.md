@@ -24,7 +24,7 @@ Axios 请求拦截器为会话探测和验证码 GET 请求默认附加 `Cache-C
 
 `0003_roles.sql` 新增角色表和用户角色关联表，为已有账号关联对应的内置角色。`users.role` 仍表示固定人员身份，独立权限角色可以多选；教师和学生账号可先创建，档案随后补充。
 
-`/api/users` 和 `/api/roles` 提供 GET 列表、POST 新增及 `/:id` 的 GET 详情、PUT 更新和 DELETE 删除。接口校验登录会话，并暂时只允许管理员身份访问；未登录返回 401，非管理员返回 403。列表支持 `page`、`pageSize`，返回 `items`、`total`、`page`、`pageSize`。用户列表支持 `username`、身份 `role` 和 `disabled`（0 或 1）筛选，角色列表支持 `name` 筛选。
+`/api/users/page` 和 `/api/roles/page` 使用 POST 分页查询，JSON 请求体包含数字 `page`、`pageSize` 及筛选条件，返回 `items`、`total`、`page`、`pageSize`。用户列表支持 `username`、身份 `role` 和 `disabled`（字符串 `0` 或 `1`）筛选，角色列表支持 `name` 筛选。`/api/users` 和 `/api/roles` 的 POST 用于新增，`/:id` 提供 GET 详情、PUT 更新和 DELETE 删除。接口校验登录会话，并暂时只允许管理员身份访问；未登录返回 401，非管理员返回 403。原 GET 列表接口已移除，调用方需切换至 POST 分页接口。
 
 创建用户需要 `username`、`password`、身份 `role`，可选布尔 `disabled` 和角色 ID 数组 `roleIds`；未指定角色时关联对应内置角色。更新需要 `username`、布尔 `disabled` 和 `roleIds`，可选新 `password`；人员身份暂不可修改。用户详情包含关联角色，列表的 `disabled` 为 0 或 1。重置密码和停用会撤销该用户所有会话，不能停用或删除当前账号。删除账号会级联删除关联会话及师生档案，班主任等关联约束可能阻止删除。
 
@@ -32,11 +32,11 @@ Axios 请求拦截器为会话探测和验证码 GET 请求默认附加 `Cache-C
 
 ## 认证接口
 
-| 接口 | 行为 |
-| --- | --- |
-| `POST /api/auth/login` | 接收 JSON 字段 `username`、`password`、`captchaId`、`captcha`，返回 `{ user, token }`；JWT 有效期一小时。请求若携带旧 Bearer 令牌，新会话创建后撤销旧会话。 |
-| `GET /api/auth/me` | 从 `Authorization: Bearer <token>` 校验 JWT、D1 会话和账号状态，返回 `{ user }`。无效会话返回 401。 |
-| `POST /api/auth/logout` | 接收 JSON 请求及 Bearer 令牌，验证并撤销 D1 会话，返回 204；无效会话返回 401。 |
+| 接口                    | 行为                                                                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`  | 接收 JSON 字段 `username`、`password`、`captchaId`、`captcha`，返回 `{ user, token }`；JWT 有效期一小时。请求若携带旧 Bearer 令牌，新会话创建后撤销旧会话。 |
+| `GET /api/auth/me`      | 从 `Authorization: Bearer <token>` 校验 JWT、D1 会话和账号状态，返回 `{ user }`。无效会话返回 401。                                                         |
+| `POST /api/auth/logout` | 接收 JSON 请求及 Bearer 令牌，验证并撤销 D1 会话，返回 204；无效会话返回 401。                                                                              |
 
 密码使用 PBKDF2-HMAC-SHA256、每次生成的随机盐以及独立的服务端密钥 `PASSWORD_PEPPER`。JWT 签名使用 `JWT_SECRET`。验证码按来源 IP 限流，登录按来源 IP 和用户名限流，均使用 Workers 限流绑定。账号停用状态在读取会话时检查。学生和教师资料操作及班主任指派权限将在业务 API 中实现。
 

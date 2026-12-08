@@ -48,7 +48,10 @@ async function refreshCaptcha() {
   try {
     captcha.value = await getCaptcha();
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : "验证码加载失败，请检查服务是否启动并重试。";
+    error.value =
+      cause instanceof Error
+        ? cause.message
+        : "验证码加载失败，请检查服务是否启动并重试。";
   } finally {
     loading.value = false;
   }

@@ -42,8 +42,12 @@ async function logout() {
           首页
         </RouterLink>
         <template v-if="auth.user?.role === 'admin'">
-          <RouterLink class="nav-link" to="/users" active-class="active">用户管理</RouterLink>
-          <RouterLink class="nav-link" to="/roles" active-class="active">角色管理</RouterLink>
+          <RouterLink class="nav-link" to="/users" active-class="active"
+            >用户管理</RouterLink
+          >
+          <RouterLink class="nav-link" to="/roles" active-class="active"
+            >角色管理</RouterLink
+          >
         </template>
         <NButton
           v-if="auth.user"

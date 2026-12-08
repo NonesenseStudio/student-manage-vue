@@ -33,9 +33,13 @@ export async function getCurrentUser() {
 }
 
 export async function login(input: LoginInput) {
-  const { data } = await apiClient.post<{ user: User; token: string }>("/auth/login", input, {
-    skipSessionRedirect: true,
-  });
+  const { data } = await apiClient.post<{ user: User; token: string }>(
+    "/auth/login",
+    input,
+    {
+      skipSessionRedirect: true,
+    },
+  );
   setToken(data.token);
   return data.user;
 }

@@ -59,7 +59,10 @@ apiClient.interceptors.request.use((config) => {
   const token = getToken();
   if (token && typeof window !== "undefined") {
     const destination = new URL(apiClient.getUri(config), window.location.href);
-    if (destination.origin === window.location.origin && config.url !== "/captcha") {
+    if (
+      destination.origin === window.location.origin &&
+      config.url !== "/captcha"
+    ) {
       config.headers.set("Authorization", `Bearer ${token}`, false);
     }
   }
@@ -102,9 +105,12 @@ apiClient.interceptors.response.use(
 
     const status = error.response?.status;
     const sentAuthorization = error.config?.headers?.get("Authorization");
-    const currentAuthorization = getToken() ? `Bearer ${getToken()}` : undefined;
+    const currentAuthorization = getToken()
+      ? `Bearer ${getToken()}`
+      : undefined;
     const currentRequest = sentAuthorization === currentAuthorization;
-    const expired = status === 401 && !error.config?.skipSessionRedirect && currentRequest;
+    const expired =
+      status === 401 && !error.config?.skipSessionRedirect && currentRequest;
     if (expired) clearToken();
     const message = expired
       ? "登录已失效，请重新登录。"
