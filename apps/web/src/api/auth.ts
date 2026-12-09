@@ -1,10 +1,13 @@
 import { ApiError, apiClient } from "./client";
 import { clearToken, getToken, setToken } from "./token";
+import type { Permission } from "../../../../shared/permissions";
 
 export type User = {
   id: string;
   username: string;
   role: "admin" | "teacher" | "student";
+  mustChangePassword: number;
+  permissions: Permission[];
 };
 
 export type LoginInput = {
@@ -47,5 +50,14 @@ export async function login(input: LoginInput) {
 export async function logout() {
   const token = getToken();
   await apiClient.post("/auth/logout", {});
+  clearToken(token);
+}
+
+export async function changePassword(
+  currentPassword: string,
+  password: string,
+) {
+  const token = getToken();
+  await apiClient.post("/auth/password", { currentPassword, password });
   clearToken(token);
 }

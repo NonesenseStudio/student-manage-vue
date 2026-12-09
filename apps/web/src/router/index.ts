@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import type { User } from "@/api/auth";
 import HomeView from "@/views/HomeView.vue";
 import LoginView from "@/views/Login/login.vue";
+import ChangePassword from "@/views/Login/ChangePassword.vue";
 import ErrorView from "@/views/ErrorView.vue";
 import { setupRouterGuards } from "./guards";
 declare module "vue-router" {
@@ -9,6 +10,8 @@ declare module "vue-router" {
     layout?: "main" | "blank";
     requiresAuth?: boolean;
     roles?: User["role"][];
+    title?: string;
+    menuId?: string;
   }
 }
 const router = createRouter({
@@ -27,16 +30,10 @@ const router = createRouter({
       meta: { layout: "blank" },
     },
     {
-      path: "/users",
-      name: "users",
-      component: () => import("@/views/System/User/user.vue"),
-      meta: { layout: "main", roles: ["admin"] },
-    },
-    {
-      path: "/roles",
-      name: "roles",
-      component: () => import("@/views/System/Role/role.vue"),
-      meta: { layout: "main", roles: ["admin"] },
+      path: "/change-password",
+      name: "change-password",
+      component: ChangePassword,
+      meta: { layout: "blank", requiresAuth: true },
     },
     {
       path: "/403",

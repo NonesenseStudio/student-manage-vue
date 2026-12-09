@@ -2,7 +2,7 @@
 
 一个用于个人项目展示的学生信息管理系统，采用 Vue 3 构建前端，使用 Hono 和 Cloudflare Workers 提供服务，并选用 Cloudflare D1 作为数据库。
 
-项目目前处于初始化阶段，已实现基础用户和班级表以及账号登录。首页为基础占位页面，学生和教师资料管理待开发。
+项目已实现账号登录、统一用户管理、班级升年级及毕业归档，以及基于权限标识的菜单和操作授权。首页仍为基础占位页面，成绩、课程和学生自助服务待开发。
 
 ## 技术栈
 
@@ -23,7 +23,7 @@ apps/
     src/services/       认证、密码和验证码服务
     src/types/          Worker 绑定类型
     migrations/         D1 迁移
-    scripts/            本地管理员初始化
+    scripts/            部署端管理员开户和恢复
     wrangler.jsonc      Worker、静态资源和 D1 配置
 docs/                   项目文档
 package.json            根目录运行脚本
@@ -73,7 +73,9 @@ pnpm --dir apps/web dev
 
 访问 Vite 终端输出的地址进行前端开发。Vite 将 `/api` 请求代理到本地 Worker（`127.0.0.1:8787`）；访问 `/api/health` 应返回 `{"ok":true}`。也可以访问 Wrangler 输出的地址，查看构建后的前端。
 
-访问 `/login`，使用初始化时终端显示的账号、密码和页面验证码登录。本地 D1 数据保存在 `apps/api/.wrangler/`，不会自动写入远程数据库。
+访问 `/login`，使用初始化时终端显示的账号、密码和页面验证码登录。新管理员或重置密码后的账号需先修改临时密码。管理员可先创建班级，再从用户管理页录入教师和学生。班级按三年制初中展示，切换当前学年后自动更新年级。本地 D1 数据保存在 `apps/api/.wrangler/`，不会自动写入远程数据库。
+
+更新代码后，如果登录报错提示缺少 `must_change_password` 等数据库字段，请在项目根目录重新执行 `pnpm --dir apps/api exec wrangler d1 migrations apply DB --local`，应用尚未执行的本地迁移，再重新获取验证码并登录。
 
 ## Cloudflare 部署准备
 
@@ -87,7 +89,7 @@ pnpm --dir apps/api exec wrangler d1 migrations apply DB --remote
 pnpm --dir apps/api exec wrangler deploy
 ```
 
-项目尚未完成正式部署。远程管理员开户、目标 Workers 套餐验证、资料管理权限和数据保护方案仍待完善。
+远程管理员开户、密码重置和交接命令见[部署准备](docs/ARCHITECTURE.md#部署准备)。项目尚未完成正式部署，远程流程、目标 Workers 套餐和数据保护方案待验证。
 
 ## 常用命令
 

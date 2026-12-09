@@ -3,10 +3,18 @@ import type { Bindings } from "../types/bindings";
 import { authRoutes } from "./auth";
 import { captchaRoutes } from "./captcha";
 import { managementRoutes } from "./management";
+import { classRoutes, classStudentRoutes } from "./classes";
+import { userRoutes } from "./people";
+import { menuRoutes, navigationRoutes } from "./menus";
 
 export const apiRoutes = new Hono<{ Bindings: Bindings }>();
 
 apiRoutes.get("/health", (c) => c.json({ ok: true }));
 apiRoutes.route("/captcha", captchaRoutes);
 apiRoutes.route("/auth", authRoutes);
+apiRoutes.route("/users", userRoutes);
+apiRoutes.route("/classes", classRoutes);
+apiRoutes.route("/class-students", classStudentRoutes);
+apiRoutes.route("/menus", menuRoutes);
+apiRoutes.route("/navigation", navigationRoutes);
 apiRoutes.route("/", managementRoutes);

@@ -7,6 +7,7 @@ import {
   NPagination,
   NSpace,
   useMessage,
+  NIcon,
 } from "naive-ui";
 import SearchBar from "./SearchBar.vue";
 import DataTable from "./DataTable.vue";
@@ -18,6 +19,11 @@ import type {
   FormItemConfig,
   SearchItemConfig,
 } from "./types";
+import {
+  Reload,
+  ChevronForwardOutline,
+  ChevronDownOutline,
+} from "@vicons/ionicons5";
 
 const props = withDefaults(
   defineProps<{
@@ -30,6 +36,8 @@ const props = withDefaults(
     formDialogWidth?: string | number;
     formLoading?: boolean;
     pagination?: boolean;
+    autoExpandTree?: boolean;
+    showExpandToggle?: boolean;
     fetchData?: (params: CrudRecord) => Promise<{
       data: { records: CrudRecord[]; total: number } | CrudRecord[];
     }>;
@@ -55,6 +63,7 @@ const props = withDefaults(
     formLoading: false,
     pagination: true,
     showAdd: true,
+    showExpandToggle: false,
     showRefresh: true,
     hasSider: false,
     siderWidth: 240,
@@ -70,6 +79,7 @@ const emit = defineEmits<{
 const slots = useSlots();
 const message = useMessage();
 const searchBar = ref<InstanceType<typeof SearchBar> | null>(null);
+const dataTable = ref<InstanceType<typeof DataTable> | null>(null);
 const rows = shallowRef<CrudRecord[]>([]);
 const page = ref(1);
 const pageSize = ref(20);
@@ -225,37 +235,60 @@ defineExpose({
     </aside>
     <main class="crud-main">
       <slot name="header" />
-      <NCard v-if="searchItems.length" size="small"
-        ><SearchBar ref="searchBar" :items="searchItems" @search="search"
-      /></NCard>
-      <NCard size="small" class="crud-table-card">
+      <NCard v-if="searchItems.length" size="small" class="crud-search-card">
+        <SearchBar ref="searchBar" :items="searchItems" @search="search" />
+      </NCard>
+      <NCard
+        size="small"
+        class="crud-table-card"
+        content-style="display: flex; flex-direction: column; min-height: 0"
+      >
         <div class="crud-toolbar">
-          <NSpace
-            ><slot name="toolbar-left" /><NButton
+          <NSpace>
+            <slot name="toolbar-left" />
+            <NButton
               v-if="showAdd && formItems.length"
               type="primary"
               @click="openAddDialog()"
-              >新增</NButton
-            ></NSpace
-          ><NSpace
-            ><slot name="toolbar-right" /><NButton
-              v-if="showRefresh"
-              :loading="loading"
-              @click="refresh"
-              >刷新</NButton
-            ></NSpace
-          >
+            >
+              新增
+            </NButton>
+          </NSpace>
+          <NSpace>
+            <slot name="toolbar-right" />
+            <NButton
+              v-if="showExpandToggle"
+              @click="dataTable?.toggleExpandAll()"
+            >
+              <template #icon>
+                <n-icon>
+                  <ChevronDownOutline v-if="dataTable?.allExpanded" />
+                  <ChevronForwardOutline v-else />
+                </n-icon>
+              </template>
+              {{ dataTable?.allExpanded ? "折叠全部" : "展开全部" }}
+            </NButton>
+            <NButton v-if="showRefresh" :loading="loading" @click="refresh">
+              <template #icon>
+                <n-icon><Reload /></n-icon>
+              </template>
+            </NButton>
+          </NSpace>
         </div>
         <DataTable
+          ref="dataTable"
           :columns="columns"
           :rows="rows"
           :loading="loading"
           :id-field="idField"
           :page="page"
           :page-size="pageSize"
-          ><template v-for="(_, name) in slots" #[name]="scope"
-            ><slot :name="name" v-bind="scope ?? {}" /></template
-        ></DataTable>
+          :auto-expand-tree="autoExpandTree"
+        >
+          <template v-for="(_, name) in slots" #[name]="scope">
+            <slot :name="name" v-bind="scope ?? {}" />
+          </template>
+        </DataTable>
         <NPagination
           v-if="pagination"
           class="crud-pagination"
@@ -306,6 +339,7 @@ defineExpose({
 .crud-layout {
   display: flex;
   gap: 16px;
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }
@@ -321,14 +355,23 @@ defineExpose({
   min-width: 0;
   min-height: 0;
 }
+.crud-search-card {
+  flex-shrink: 0;
+}
+.crud-table-card {
+  flex: 1;
+  min-height: 160px;
+}
 .crud-toolbar {
   display: flex;
+  flex-shrink: 0;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 16px;
 }
 .crud-pagination {
+  flex-shrink: 0;
   justify-content: flex-end;
   margin-top: 16px;
 }

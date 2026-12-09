@@ -1,17 +1,71 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import { NButton } from "naive-ui";
+import {
+  computed,
+  defineComponent,
+  h,
+  ref,
+  shallowRef,
+  type PropType,
+} from "vue";
+import { NButton, NTree, type TreeOption } from "naive-ui";
 import CrudListPage from "@/components/CrudListPage/index.vue";
 import type {
   ColumnConfig,
   CrudApi,
+  CrudRecord,
   FormItemConfig,
   SearchItemConfig,
 } from "@/components/CrudListPage/types";
 import * as management from "@/api/management";
+import { useAuthStore } from "@/stores/auth";
+import { getMenuTree } from "@/api/menus";
+import type { MenuTree } from "../../../../../../shared/menu";
 
 const page = ref<InstanceType<typeof CrudListPage> | null>(null);
+const auth = useAuthStore();
 const builtinEditing = ref(false);
+const menus = shallowRef<MenuTree[]>([]);
+const loadingMenus = ref(false);
+function toOptions(nodes: MenuTree[]): TreeOption[] {
+  return nodes.map((menu) => ({
+    key: menu.id,
+    label: menu.title + (menu.enabled ? "" : "（已停用）"),
+    children: menu.children?.length ? toOptions(menu.children) : undefined,
+  }));
+}
+const permissionTree = computed(() => toOptions(menus.value));
+const MenuPermissionTree = defineComponent({
+  props: { modelValue: Array as PropType<string[]> },
+  emits: ["update:modelValue"],
+  setup(props, { emit }) {
+    return () =>
+      h(NTree, {
+        class: "role-menu-tree",
+        data: permissionTree.value,
+        checkedKeys: props.modelValue ?? [],
+        checkable: true,
+        cascade: false,
+        checkOnClick: true,
+        defaultExpandAll: true,
+        "onUpdate:checkedKeys": (keys) => emit("update:modelValue", keys),
+      });
+  },
+});
+
+async function openRole(row?: CrudRecord) {
+  if (loadingMenus.value) return;
+  loadingMenus.value = true;
+  try {
+    menus.value = await getMenuTree();
+    builtinEditing.value = Boolean(row?.builtin);
+    if (row) await page.value?.openEditDialog(row);
+    else page.value?.openAddDialog();
+  } catch {
+    // The API client displays the request error.
+  } finally {
+    loadingMenus.value = false;
+  }
+}
 const searchItems: SearchItemConfig[] = [
   { field: "name", label: "角色名称", props: { maxlength: 100 } },
 ];
@@ -56,6 +110,15 @@ const formItems = computed<FormItemConfig[]>(() => [
     span: 24,
     props: { maxlength: 500, showCount: true },
   },
+  {
+    field: "menuIds",
+    label: "菜单权限",
+    type: "custom",
+    component: MenuPermissionTree,
+    defaultValue: [],
+    span: 24,
+    tooltip: "页面入口和按钮操作可分别勾选。",
+  },
 ]);
 const columns: ColumnConfig[] = [
   { prop: "code", label: "角色编码", minWidth: 150 },
@@ -71,18 +134,18 @@ const columns: ColumnConfig[] = [
     type: "action",
     label: "操作",
     width: 140,
+    align: "center",
     actions: [
       {
         label: "编辑",
-        onClick: (row) => {
-          builtinEditing.value = Boolean(row.builtin);
-          void page.value?.openEditDialog(row);
-        },
+        type: "primary",
+        show: () => auth.hasPermission("system:role:edit"),
+        onClick: (row) => void openRole(row),
       },
       {
         label: "删除",
         type: "danger",
-        show: (row) => !row.builtin,
+        show: (row) => !row.builtin && auth.hasPermission("system:role:remove"),
         onClick: (row) => page.value?.handleDelete(row.id),
       },
     ],
@@ -103,12 +166,14 @@ const api: CrudApi = {
       code: data.code,
       name: data.name,
       description: data.description ?? "",
+      menuIds: data.menuIds ?? [],
     }),
   update: (id, data) =>
     management.updateRole(id, {
       code: data.code,
       name: data.name,
       description: data.description ?? "",
+      menuIds: data.menuIds ?? [],
     }),
   delete: (id) => management.deleteRole(id),
 };
@@ -127,11 +192,10 @@ const api: CrudApi = {
   >
     <template #toolbar-left>
       <NButton
+        v-if="auth.hasPermission('system:role:add')"
         type="primary"
-        @click="
-          builtinEditing = false;
-          page?.openAddDialog();
-        "
+        :loading="loadingMenus"
+        @click="openRole()"
       >
         新增角色
       </NButton>
@@ -140,12 +204,9 @@ const api: CrudApi = {
 </template>
 
 <style scoped>
-.page-heading h1 {
-  margin: 0 0 6px;
-  font-size: 24px;
-}
-.page-heading p {
-  margin: 0;
-  color: var(--text-muted);
+.role-menu-tree {
+  width: 100%;
+  max-height: 260px;
+  overflow: auto;
 }
 </style>

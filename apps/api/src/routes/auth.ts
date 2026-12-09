@@ -11,7 +11,13 @@ import {
   captchaIdPattern,
   consumeCaptcha,
 } from "../services/captcha";
-import { isValidPasswordInput, usernamePattern } from "../services/password";
+import {
+  hashPassword,
+  isValidPasswordInput,
+  usernamePattern,
+  verifyPassword,
+} from "../services/password";
+import { userPermissions } from "../services/permissions";
 import type { Bindings } from "../types/bindings";
 
 export const authRoutes = new Hono<{
@@ -98,7 +104,13 @@ authRoutes.post(
       previousToken: getBearerToken(c.req.header("Authorization")),
     });
     if (!session) return c.json({ error: "用户名或密码错误。" }, 401);
-    return c.json({ user: session.user, token: session.token });
+    const permissions = session.user.mustChangePassword
+      ? []
+      : await userPermissions(c.env.DB, session.user);
+    return c.json({
+      user: { ...session.user, permissions },
+      token: session.token,
+    });
   },
 );
 
@@ -111,7 +123,57 @@ authRoutes.get("/me", async (c) => {
   if (session.state === "missing") return c.json({ error: "请先登录。" }, 401);
   if (session.state === "expired")
     return c.json({ error: "登录已失效，请重新登录。" }, 401);
-  return c.json({ user: session.user });
+  const permissions = session.user.mustChangePassword
+    ? []
+    : await userPermissions(c.env.DB, session.user);
+  return c.json({ user: { ...session.user, permissions } });
+});
+
+authRoutes.post("/password", bodyLimit({ maxSize: 16384 }), async (c) => {
+  const secret = c.get("jwtSecret");
+  const session = await getSessionUser(
+    c.env.DB,
+    getBearerToken(c.req.header("Authorization")),
+    secret,
+  );
+  if (session.state !== "active") return c.json({ error: "请先登录。" }, 401);
+  const pepper = c.env.PASSWORD_PEPPER;
+  if (!pepper || pepper.length < 32 || pepper === secret)
+    return c.json({ error: "登录服务尚未配置。" }, 503);
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  const current = body?.currentPassword;
+  const password = body?.password;
+  if (
+    !isValidPasswordInput(current) ||
+    !isValidPasswordInput(password) ||
+    password.length < 8 ||
+    current === password
+  )
+    return c.json({ error: "新密码至少 8 个字符，且须与当前密码不同。" }, 400);
+  const limit = await c.env.AUTH_RATE_LIMITER.limit({
+    key: `password:${session.user.id}`,
+  });
+  if (!limit.success)
+    return c.json({ error: "操作过于频繁，请稍后再试。" }, 429);
+  const account = await c.env.DB.prepare(
+    "SELECT password_hash FROM users WHERE id = ? AND disabled = 0",
+  )
+    .bind(session.user.id)
+    .first<{ password_hash: string }>();
+  if (
+    !account ||
+    !(await verifyPassword(current, account.password_hash, pepper))
+  )
+    return c.json({ error: "当前密码不正确。" }, 400);
+  const hash = await hashPassword(password, pepper);
+  const result = await c.env.DB.prepare(
+    "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ? AND password_hash = ? AND disabled = 0 RETURNING id",
+  )
+    .bind(hash, session.user.id, account.password_hash)
+    .first();
+  return result
+    ? c.body(null, 204)
+    : c.json({ error: "账号状态已变化，请重新登录。" }, 409);
 });
 
 authRoutes.post("/logout", async (c) => {

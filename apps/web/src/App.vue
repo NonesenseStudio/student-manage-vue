@@ -46,7 +46,13 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => ({
     <NMessageProvider>
       <ApiErrorNotifier />
       <RouterView v-slot="{ Component }">
-        <component :is="layout"><component :is="Component" /></component>
+        <component :is="layout">
+          <Transition name="page" mode="out-in">
+            <div :key="route.path" class="page-transition">
+              <component :is="Component" />
+            </div>
+          </Transition>
+        </component>
       </RouterView>
     </NMessageProvider>
   </NConfigProvider>

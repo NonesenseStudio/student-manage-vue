@@ -2,7 +2,9 @@
 
 ## 系统结构
 
-前端位于 `apps/web`，使用 Vue 3、TypeScript、Vite、Naive UI、@vicons/ionicons5、Pinia、Vue Router 和 Axios。应用入口注册 Pinia 和路由，根组件配置 Naive UI 中文语言及主题；当前首页为基础占位页面。图标包已安装，尚无业务图标使用。Vite 和 TypeScript 均将 `@` 映射到 `apps/web/src`。
+前端位于 `apps/web`，使用 Vue 3、TypeScript、Vite、Naive UI、@vicons/ionicons5、Pinia、Vue Router 和 Axios。应用入口注册 Pinia 和路由，根组件配置 Naive UI 中文语言及主题；当前首页为基础占位页面。侧栏和菜单表单使用 Ionicons；菜单表单按图标英文名称搜索并分页选择，已有图标名称保持兼容。Vite 和 TypeScript 均将 `@` 映射到 `apps/web/src`。
+
+Vite 构建时从 Ionicons 的导出目录生成图标名称列表，并按名称首字母分组加载图标组件。侧栏和图标选择器共用分组，避免显示少量图标时加载整个图标包；名称搜索仍覆盖完整目录。
 
 根组件根据路由的 `meta.layout` 包裹页面：`main` 为侧边栏和头部布局，`blank` 为全屏空白布局；未设置时默认使用 `main`。布局结构使用 Naive UI 的布局组件。首页使用 `main`，后续页面可配置 `meta: { layout: 'blank' }` 使用空白布局。
 
@@ -16,31 +18,48 @@ D1 通过 Wrangler 的 `DB` 绑定接入。`0001_captchas.sql` 创建验证码�
 
 前端 `src/components/CrudListPage/` 提供配置驱动的查询栏、数据表、分页和增改表单；页面传入业务请求及字段、列和操作配置。组件不实现业务接口或权限，具体契约和示例见 [通用列表组件](modules/crud-list-page.md)。
 
-管理员可通过 `/users` 和 `/roles` 页面管理用户及角色，页面复用通用列表组件并由 `src/api/management.ts` 适配接口；主导航和路由限制为管理员身份。角色模块细节见[角色模块记忆](modules/roles.md)。
+管理员通过用户、班级、角色和菜单页面处理各自的业务，列表和表单复用通用组件。班主任通过「本班学生」查看和修改本班学生姓名。角色模块细节见[角色模块记忆](modules/roles.md)。
 
 Axios 请求拦截器为会话探测和验证码 GET 请求默认附加 `Cache-Control: no-cache`。响应拦截器将 HTTP、超时和网络错误转换为带状态码的 `ApiError`，通过应用的 Naive UI 消息组件提示。业务请求遇到 401 时清除当前用户并跳转登录。登录、会话探测和验证码请求可通过 `skipSessionRedirect` 自行处理 401，`silent` 将提示交给页面或后台调用。请求取消保留 Axios 的取消错误。
 
-## 用户和角色管理
+## 师生开户及班级管理
 
-`0003_roles.sql` 新增角色表和用户角色关联表，为已有账号关联对应的内置角色。`users.role` 仍表示固定人员身份，独立权限角色可以多选；教师和学生账号可先创建，档案随后补充。
+教师和学生通过「用户管理」和 `/api/users` 统一建档。新增请求包括身份、姓名和登录名，学生需选择所属班级，教师可选择任课班级和可分配的附加角色。新账号、档案和关联由 D1 批量事务写入，账号默认启用并返回一次性显示的临时密码。能开通的身份为教师和学生，管理员由部署命令开通。缺少档案的旧账号可通过编辑补全。
 
-`/api/users/page` 和 `/api/roles/page` 使用 POST 分页查询，JSON 请求体包含数字 `page`、`pageSize` 及筛选条件，返回 `items`、`total`、`page`、`pageSize`。用户列表支持 `username`、身份 `role` 和 `disabled`（字符串 `0` 或 `1`）筛选，角色列表支持 `name` 筛选。`/api/users` 和 `/api/roles` 的 POST 用于新增，`/:id` 提供 GET 详情、PUT 更新和 DELETE 删除。接口校验登录会话，并暂时只允许管理员身份访问；未登录返回 401，非管理员返回 403。原 GET 列表接口已移除，调用方需切换至 POST 分页接口。
+`POST /api/users/page` 支持分页，并按姓名或登录名、身份、班级和账号状态筛选。用户页通过左侧班级切换右侧列表，筛选匹配学生归属、教师任课或班主任关系。选中在用班级后，新增学生默认归属该班，新增教师默认在该班任课。归档班级可查看成员。`GET /:id` 读取档案和账号状态，`PUT /:id` 编辑姓名、账号状态和班级关系，`POST /:id/reset-password` 生成临时密码。账号 ID 和开户身份固定，转班保留学生账号。
 
-创建用户需要 `username`、`password`、身份 `role`，可选布尔 `disabled` 和角色 ID 数组 `roleIds`；未指定角色时关联对应内置角色。更新需要 `username`、布尔 `disabled` 和 `roleIds`，可选新 `password`；人员身份暂不可修改。用户详情包含关联角色，列表的 `disabled` 为 0 或 1。重置密码和停用会撤销该用户所有会话，不能停用或删除当前账号。删除账号会级联删除关联会话及师生档案，班主任等关联约束可能阻止删除。
+`0004_account_passwords.sql` 为账号增加首次改密标记，并在密码变化或账号被停用时撤销当前会话。首次登录使用临时密码时，业务接口提示先修改临时密码。改密成功后使用新密码重新登录。已有账号在迁移时保留密码、状态和档案。
 
-角色新增和更新使用 `code`、`name`、`description`（新增时可省略），编码不区分大小写且唯一。内置角色不可删除或修改编码，被用户关联的角色不可删除。用户角色目前仅存储关联，不参与接口授权；菜单和操作权限仍待设计。
+`0006_school_year_and_permissions.sql` 为班级增加入学年份、班号、归档学年及原班主任引用。在三年制初中演示中，按当前学年与入学年份的差值显示七、八、九年级。管理员通过 `PUT /api/classes/school-year` 切换学年，班级 ID、成员和账号保持原状。旧班级保留名称、成员和指派，可在「待补全年级」中补录入学年份与班号。
+
+切换至入学后的第四学年时，未归档班级列入「待归档」。管理员确认后，`POST /api/classes/:id/archive` 保留师生档案、任课关系和原班主任，结束当前班主任指派。归档班级不能作为新加入或转入的目标。学生的账号状态独立维护。`/api/class-students` 每次查询或编辑都约束到当前班主任负责的未归档班级。
+
+## 菜单和权限
+
+`0005_menus.sql` 初始化目录和页面，`0007_role_menus_and_buttons.sql` 增加按钮类型和默认操作记录。管理员通过 `/api/menus` 列出和新增菜单，通过 `PUT /:id` 和 `DELETE /:id` 编辑和删除。页面配置 Vue Router 的 `name`、`path`、`component` 和 `meta.layout`，并支持图标、排序、启用和隐藏。按钮挂在页面下，名称、排序、启用和权限标识存入 D1，同一页面内的按钮权限标识唯一。按钮参与授权，导航仅包含目录和页面。菜单管理入口及恢复配置所需的按钮为固定记录。
+
+Vite 自动发现 `src/views/System` 和 `src/views/Teacher` 中的页面组件，表单可直接选择文件路径。登录页、首次改密页及错误页使用静态路由。已实现页面绑定 `shared/permissions.ts` 中的权限标识。菜单保存对应标识，服务端校验标识与组件一致。暂未注册权限的可选组件由管理员访问。迁移将旧师生组件入口指向统一用户页，并隐藏重复的预置入口。
+
+`GET /api/navigation` 按已授权的菜单 ID 返回可访问的启用菜单以及无权访问的启用路径。同一页面组件有多个菜单入口时，按入口单独授权。前端动态注册页面并按有效权限标识显示按钮。隐藏目录或页面只影响侧栏，停用目录、页面或按钮会使对应记录及下级记录的授权失效。访问无权进入的已启用地址显示 403，访问停用、未知或构建中缺失组件的地址显示 404。业务接口按对应权限标识和数据范围独立授权。
+
+`GET /api/menus/tree` 供具有菜单列表或角色列表权限的账号查询完整菜单树，包含停用和隐藏的菜单；菜单管理页按层级展示，加载后自动展开各级目录并允许手动折叠。导航接口同时返回可访问菜单的平铺列表和树，分别用于动态路由注册和侧栏展示，同级菜单按排序、名称和 ID 排列。
+
+角色编辑从 `/api/menus/tree` 读取菜单树，`/api/roles` 使用 `menuIds` 保存勾选。`role_menus` 关联角色和菜单 ID。页面入口与按钮操作可以分别勾选。角色可配置任意菜单及按钮权限；账号的有效权限由对应身份的内置角色及已分配的自定义角色合并。本班学生接口仍按班主任关系限制数据范围。历史跨身份的内置角色关联不会授予权限。迁移 0008 将原本由身份直接授予的系统权限写入管理员角色；后续新增菜单也需配置角色授权。内置角色编码固定，被账号引用的角色无法删除。
 
 ## 认证接口
 
-| 接口                    | 行为                                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/login`  | 接收 JSON 字段 `username`、`password`、`captchaId`、`captcha`，返回 `{ user, token }`；JWT 有效期一小时。请求若携带旧 Bearer 令牌，新会话创建后撤销旧会话。 |
-| `GET /api/auth/me`      | 从 `Authorization: Bearer <token>` 校验 JWT、D1 会话和账号状态，返回 `{ user }`。无效会话返回 401。                                                         |
-| `POST /api/auth/logout` | 接收 JSON 请求及 Bearer 令牌，验证并撤销 D1 会话，返回 204；无效会话返回 401。                                                                              |
+| 接口                      | 行为                                                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`    | 接收 JSON 字段 `username`、`password`、`captchaId`、`captcha`，返回 `{ user, token }`；JWT 有效期一小时。请求若携带旧 Bearer 令牌，新会话创建后撤销旧会话。 |
+| `GET /api/auth/me`        | 从 `Authorization: Bearer <token>` 校验 JWT、D1 会话和账号状态，返回 `{ user }`。无效会话返回 401。                                                         |
+| `POST /api/auth/logout`   | 接收 JSON 请求及 Bearer 令牌，验证并撤销 D1 会话，返回 204；无效会话返回 401。                                                                              |
+| `POST /api/auth/password` | 接收当前密码 `currentPassword` 和新密码 `password`，验证后清除首次改密标记、撤销现有会话，返回 204。                                                        |
 
-密码使用 PBKDF2-HMAC-SHA256、每次生成的随机盐以及独立的服务端密钥 `PASSWORD_PEPPER`。JWT 签名使用 `JWT_SECRET`。验证码按来源 IP 限流，登录按来源 IP 和用户名限流，均使用 Workers 限流绑定。账号停用状态在读取会话时检查。学生和教师资料操作及班主任指派权限将在业务 API 中实现。
+密码使用 PBKDF2-HMAC-SHA256、每次生成的随机盐以及独立的服务端密钥 `PASSWORD_PEPPER`。JWT 签名使用 `JWT_SECRET`。验证码按来源 IP 限流，登录按来源 IP 和用户名限流，改密按账号限流。会话读取会检查账号是否启用。
 
-用户与角色接口也使用 Bearer 令牌，不再接受旧 Cookie 会话；升级后原 Cookie 登录的用户需重新登录。令牌对同源脚本可读，部署时需防范跨站脚本并使用 HTTPS。
+登录和会话探测返回 `user.permissions`，供菜单和按钮显示使用。每次业务请求按 D1 中的当前关联计算授权。
+
+档案、角色和菜单接口使用 Bearer 令牌。令牌对同源脚本可读，部署时需防范跨站脚本并使用 HTTPS。
 
 ## 代码目录
 
@@ -59,7 +78,7 @@ apps/api/                 Hono Worker 应用及独立依赖
   src/services/           登录会话、密码和验证码服务
   src/types/              Worker 资源绑定类型
   migrations/             D1 数据库迁移
-  scripts/                本地管理员初始化
+  scripts/                部署端管理员开户和恢复
   wrangler.jsonc          Worker、静态资源及 D1 绑定配置
   tsconfig.json           Worker 类型检查配置
 docs/                     项目文档
@@ -96,7 +115,15 @@ pnpm --dir apps/web dev
 
 `apps/api/wrangler.jsonc` 中的 D1 配置标记为本地开发用途。部署前需确认真实数据库名称和 ID、Cloudflare 账号权限，在对应远程数据库应用迁移，为 Worker 配置独立的 `JWT_SECRET` 与 `PASSWORD_PEPPER`，并验证登录在目标套餐的运行耗时。
 
-正式环境的管理员开户方式、业务接口的角色授权和数据保护仍待完善。
+部署负责人在部署配置和迁移就绪后使用同一个命令管理具名管理员。远程模式需要 Wrangler 的 D1 写权限，并通过进程环境提供与 Worker 一致的 `PASSWORD_PEPPER`。
+
+```powershell
+pnpm --dir apps/api create-admin <管理员登录名> --remote
+pnpm --dir apps/api create-admin <管理员登录名> --remote --reset-password
+pnpm --dir apps/api create-admin <原管理员登录名> --remote --disable
+```
+
+使用其他 Wrangler 配置文件时传入 `--config`。开户可重复运行，已存在的管理员密码保留。交接时先创建接任账号并验证登录，再停用原账号。命令会保留至少一个启用的管理员。真实 Cloudflare 环境的命令验证和数据保护仍待完成。
 
 ## 相关文档
 

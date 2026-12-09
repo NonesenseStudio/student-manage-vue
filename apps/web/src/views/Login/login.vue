@@ -8,7 +8,7 @@ import {
   type FormRules,
 } from "naive-ui";
 import { onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { getCaptcha, type Captcha } from "@/api/captcha";
 import logoUrl from "@/assets/logo.svg?no-inline";
 import ThemeSelect from "@/components/ThemeSelect.vue";
@@ -40,6 +40,7 @@ const submitting = ref(false);
 const error = ref("");
 const auth = useAuthStore();
 const router = useRouter();
+const route = useRoute();
 async function refreshCaptcha() {
   loading.value = true;
   error.value = "";
@@ -77,7 +78,12 @@ async function submit() {
       await refreshCaptcha();
       return;
     }
-    await router.replace({ name: "home" });
+    const redirect = route.query.redirect;
+    if (typeof redirect === "string" && /^\/(?![\/\\])/.test(redirect)) {
+      await router.replace(redirect);
+    } else {
+      await router.replace({ name: "home" });
+    }
   } finally {
     submitting.value = false;
   }
@@ -101,22 +107,24 @@ onMounted(refreshCaptcha);
             :show-require-mark="false"
             @submit.prevent="submit"
           >
-            <NFormItem label="用户名" path="username"
-              ><NInput
+            <NFormItem label="用户名" path="username">
+              <NInput
                 v-model:value="form.username"
                 round
                 placeholder="请输入用户名"
                 :input-props="{ autocomplete: 'username' }"
-            /></NFormItem>
-            <NFormItem label="密码" path="password"
-              ><NInput
+              />
+            </NFormItem>
+            <NFormItem label="密码" path="password">
+              <NInput
                 v-model:value="form.password"
                 round
                 type="password"
                 show-password-on="click"
                 placeholder="请输入密码"
                 :input-props="{ autocomplete: 'current-password' }"
-            /></NFormItem>
+              />
+            </NFormItem>
             <NFormItem label="验证码" path="captcha">
               <div class="captcha-row">
                 <NInput
@@ -137,7 +145,8 @@ onMounted(refreshCaptcha);
                     v-if="captcha"
                     :src="captcha.image"
                     alt="图形验证码，点击刷新"
-                  /><span v-else>{{ loading ? "加载中" : "点击重试" }}</span>
+                  />
+                  <span v-else>{{ loading ? "加载中" : "点击重试" }}</span>
                 </button>
               </div>
             </NFormItem>
@@ -149,8 +158,9 @@ onMounted(refreshCaptcha);
                 :disabled="loading || !captcha"
                 :loading="submitting"
                 round
-                >登录</NButton
               >
+                登录
+              </NButton>
             </div>
           </NForm>
         </div>

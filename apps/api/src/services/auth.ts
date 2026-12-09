@@ -1,10 +1,11 @@
 import { sign, verify } from "hono/jwt";
 import { verifyPassword } from "./password";
 
-type User = {
+export type User = {
   id: string;
   username: string;
   role: "admin" | "teacher" | "student";
+  mustChangePassword: number;
 };
 
 type LoginInput = {
@@ -48,14 +49,14 @@ export async function createLoginSession(db: D1Database, input: LoginInput) {
   const { username, password, pepper, secret, previousToken } = input;
   const account = await db
     .prepare(
-      "SELECT id, username, role, password_hash FROM users WHERE username = ? AND disabled = 0",
+      "SELECT id, username, role, must_change_password AS mustChangePassword, password_hash FROM users WHERE username = ? AND disabled = 0",
     )
     .bind(username)
     .first<User & { password_hash: string }>();
   const valid = await verifyPassword(password, account?.password_hash, pepper);
   if (!account || !valid) return null;
 
-  const { id, role, username: savedUsername } = account;
+  const { id, role, username: savedUsername, mustChangePassword } = account;
   const sessionId = crypto.randomUUID();
   const issuedAt = Math.floor(Date.now() / 1000);
   const expiresAt = issuedAt + sessionSeconds;
@@ -96,7 +97,10 @@ export async function createLoginSession(db: D1Database, input: LoginInput) {
       ),
   ]);
   if (created.meta.changes !== 1) return null;
-  return { token, user: { id, username: savedUsername, role } };
+  return {
+    token,
+    user: { id, username: savedUsername, role, mustChangePassword },
+  };
 }
 
 export async function getSessionUser(
@@ -110,7 +114,7 @@ export async function getSessionUser(
   const user = await db
     .prepare(
       `
-    SELECT users.id, users.username, users.role
+    SELECT users.id, users.username, users.role, users.must_change_password AS mustChangePassword
     FROM sessions JOIN users ON users.id = sessions.user_id
     WHERE sessions.id = ? AND users.id = ? AND sessions.expires_at > ? AND users.disabled = 0
   `,

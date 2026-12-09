@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, useSlots } from "vue";
+import { computed, h, ref, useSlots, watch } from "vue";
 import {
   NButton,
   NDataTable,
@@ -17,8 +17,40 @@ const props = defineProps<{
   idField: string;
   page: number;
   pageSize: number;
+  autoExpandTree?: boolean;
 }>();
 const slots = useSlots();
+const expandedRowKeys = ref<(string | number)[]>([]);
+const parentRowKeys = computed(() => {
+  const keys: (string | number)[] = [];
+  function visit(nodes: CrudRecord[]) {
+    for (const node of nodes) {
+      if (Array.isArray(node.children) && node.children.length) {
+        keys.push(node[props.idField]);
+        visit(node.children);
+      }
+    }
+  }
+  visit(props.rows);
+  return keys;
+});
+watch(
+  parentRowKeys,
+  (keys) => {
+    if (!props.autoExpandTree) return;
+    expandedRowKeys.value = keys;
+  },
+  { immediate: true },
+);
+const allExpanded = computed(
+  () =>
+    parentRowKeys.value.length > 0 &&
+    parentRowKeys.value.every((key) => expandedRowKeys.value.includes(key)),
+);
+function toggleExpandAll() {
+  expandedRowKeys.value = allExpanded.value ? [] : parentRowKeys.value;
+}
+defineExpose({ allExpanded, toggleExpandAll });
 function shown(actions: ActionButtonConfig[] | undefined, row: CrudRecord) {
   return (actions ?? []).filter((action) =>
     typeof action.show === "function"
@@ -106,11 +138,22 @@ const scrollX = computed(() =>
 
 <template>
   <NDataTable
+    class="crud-data-table"
     :columns="columns"
     :data="rows"
     :loading="loading"
     :row-key="(row) => row[idField]"
+    :expanded-row-keys="expandedRowKeys"
+    @update:expanded-row-keys="(keys) => (expandedRowKeys = keys)"
     :pagination="false"
     :scroll-x="scrollX"
+    flex-height
   />
 </template>
+
+<style scoped>
+.crud-data-table {
+  flex: 1;
+  min-height: 0;
+}
+</style>
