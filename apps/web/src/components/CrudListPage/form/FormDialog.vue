@@ -143,6 +143,7 @@ async function submit() {
 .crud-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
   gap: 0 16px;
   max-height: 60vh;
   overflow-y: auto;

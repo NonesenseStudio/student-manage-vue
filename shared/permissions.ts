@@ -15,6 +15,7 @@ export function isSystemPermission(permission: Permission) {
 const pagePermissions: Record<string, Permission> = {
   "/System/User/Users.vue": "system:user:list",
   "/System/School/Classes.vue": "system:class:list",
+  "/System/School/Teaching.vue": "school:teaching:list",
   "/System/Menu/Menus.vue": "system:menu:list",
   "/System/Role/role.vue": "system:role:list",
   "/Teacher/ClassStudents.vue": "school:classStudent:list",

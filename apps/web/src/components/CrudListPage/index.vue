@@ -19,11 +19,9 @@ import type {
   FormItemConfig,
   SearchItemConfig,
 } from "./types";
-import {
-  Reload,
-  ChevronForwardOutline,
-  ChevronDownOutline,
-} from "@vicons/ionicons5";
+import Reload from "@vicons/ionicons5/es/Reload";
+import ChevronForwardOutline from "@vicons/ionicons5/es/ChevronForwardOutline";
+import ChevronDownOutline from "@vicons/ionicons5/es/ChevronDownOutline";
 
 const props = withDefaults(
   defineProps<{

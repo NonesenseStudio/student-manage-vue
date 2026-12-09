@@ -1,7 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from "vue";
-import { NButton, NCard, NInput, NFormItem, NMenu, NModal } from "naive-ui";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
+import {
+  NButton,
+  NCard,
+  NInput,
+  NFormItem,
+  NMenu,
+  NModal,
+  NSelect,
+  NText,
+  useMessage,
+} from "naive-ui";
 import CrudListPage from "@/components/CrudListPage/index.vue";
+import YearPicker from "@/components/SchoolYearPicker.vue";
+import { apiClient } from "@/api/client";
 import type {
   ColumnConfig,
   CrudApi,
@@ -13,6 +25,31 @@ import * as people from "@/api/people";
 import { useAuthStore } from "@/stores/auth";
 
 const auth = useAuthStore();
+const message = useMessage();
+type CourseAssignment = {
+  academicYear: number;
+  term: number;
+  classId: number;
+  subjectId: number;
+  teacherId: string;
+};
+type TeachingData = {
+  academicYear: number;
+  subjects: { id: number; name: string; enabled: number }[];
+  assignments: CourseAssignment[];
+};
+const teachingData = shallowRef<TeachingData | null>(null);
+const teachingTeacher = shallowRef<{ id: string; name: string } | null>(null);
+const teachingYear = ref<number | null>(null);
+const teachingTerm = ref(1);
+const teachingSubject = ref<number | null>(null);
+const teachingClasses = ref<number[]>([]);
+const teachingLoading = ref(false);
+const subjectOptions = computed(() =>
+  (teachingData.value?.subjects ?? [])
+    .filter((s) => s.enabled)
+    .map((s) => ({ label: s.name, value: s.id })),
+);
 const page = ref<InstanceType<typeof CrudListPage> | null>(null);
 const classes = shallowRef<people.SchoolClass[]>([]);
 const classKey = ref<number | "all">("all");
@@ -43,6 +80,73 @@ const identities = [
 const pending = shallowRef<{ id: string; username: string } | null>(null);
 const resetting = ref(false);
 const credentials = shallowRef<people.Credentials | null>(null);
+
+function syncTeachingClasses() {
+  const active = new Set(
+    classes.value.filter((c) => c.archivedYear === null).map((c) => c.id),
+  );
+  teachingClasses.value = (teachingData.value?.assignments ?? [])
+    .filter(
+      (a) =>
+        a.teacherId === teachingTeacher.value?.id &&
+        a.academicYear === teachingYear.value &&
+        a.term === teachingTerm.value &&
+        a.subjectId === teachingSubject.value &&
+        active.has(a.classId),
+    )
+    .map((a) => a.classId);
+}
+watch([teachingYear, teachingTerm, teachingSubject], syncTeachingClasses);
+
+async function openTeaching(row: CrudRecord) {
+  if (teachingLoading.value) return;
+  teachingLoading.value = true;
+  try {
+    const [result, loaded] = await Promise.all([
+      apiClient.get<TeachingData>("/teaching"),
+      loadOptions(),
+    ]);
+    if (!loaded) return;
+    teachingData.value = result.data;
+    teachingTeacher.value = { id: row.id, name: row.name ?? row.username };
+    teachingYear.value = result.data.academicYear;
+    teachingTerm.value = 1;
+    teachingSubject.value = null;
+    teachingClasses.value = [];
+  } catch {
+    /* Request errors are handled by the API client. */
+  } finally {
+    teachingLoading.value = false;
+  }
+}
+
+async function saveTeaching() {
+  if (!teachingTeacher.value || teachingLoading.value) return false;
+  if (teachingYear.value === null || teachingSubject.value === null) {
+    message.warning("请选择学年和科目。");
+    return false;
+  }
+  teachingLoading.value = true;
+  try {
+    await apiClient.put(
+      `/teaching/teacher-assignments/${encodeURIComponent(teachingTeacher.value.id)}`,
+      {
+        academicYear: teachingYear.value,
+        term: teachingTerm.value,
+        subjectId: teachingSubject.value,
+        classIds: teachingClasses.value,
+      },
+    );
+    teachingTeacher.value = null;
+    message.success("任课配置已保存。");
+    await page.value?.refresh();
+  } catch {
+    /* Request errors are handled by the API client. */
+  } finally {
+    teachingLoading.value = false;
+  }
+  return false;
+}
 
 async function loadOptions() {
   try {
@@ -89,20 +193,26 @@ const form = computed<FormItemConfig[]>(() => [
     options: identities,
     disableOnEdit: true,
   },
-  {
-    field: "username",
-    label: "登录名",
-    required: true,
-    disableOnEdit: true,
-    props: { maxlength: 64 },
-    rules: {
-      validator: (_rule, value) =>
-        typeof value === "string" && /^[a-zA-Z0-9_.-]{1,64}$/.test(value.trim())
-          ? true
-          : new Error("登录名只能使用字母、数字、点、下划线和连字符"),
-      trigger: ["input", "blur"],
-    },
-  },
+  ...identities.flatMap(({ label, value }) =>
+    [false, true].map((isEdit) => ({
+      field: "username",
+      label: `登录名（${label === "学生" ? "学号" : "工号"}）`,
+      required: true,
+      disableOnEdit: true,
+      props: { maxlength: 64, inputmode: "numeric" },
+      visible: (row: CrudRecord, context: { isEdit: boolean }) =>
+        row.role === value && context.isEdit === isEdit,
+      rules: isEdit
+        ? undefined
+        : {
+            validator: (_rule: unknown, username: unknown) =>
+              typeof username === "string" && /^[0-9]{1,64}$/.test(username)
+                ? true
+                : new Error("请输入 1 至 64 位数字"),
+            trigger: ["input", "blur"] as ("input" | "blur")[],
+          },
+    })),
+  ),
   {
     field: "classId",
     label: "所属班级",
@@ -166,8 +276,18 @@ const columns: ColumnConfig[] = [
   {
     type: "action",
     label: "操作",
-    width: 175,
+    width: 240,
     actions: [
+      {
+        label: "配置任课",
+        type: "primary",
+        show: (row) =>
+          row.role === "teacher" &&
+          auth.user?.role === "admin" &&
+          auth.hasPermission("school:teaching:list") &&
+          auth.hasPermission("school:teaching:edit"),
+        onClick: (row) => void openTeaching(row),
+      },
       {
         label: "编辑",
         type: "primary",
@@ -270,7 +390,12 @@ async function resetPassword() {
     edit-title="编辑用户"
   >
     <template #aside>
-      <NCard title="班级" size="small">
+      <NCard
+        title="班级"
+        size="small"
+        class="class-card"
+        content-style="min-height: 0; overflow-y: auto;"
+      >
         <nav class="class-menu" aria-label="按班级筛选用户">
           <NMenu
             :options="classMenu"
@@ -290,6 +415,53 @@ async function resetPassword() {
       >
     </template>
   </CrudListPage>
+  <NModal
+    :show="!!teachingTeacher"
+    preset="dialog"
+    :title="`配置任课：${teachingTeacher?.name ?? ''}`"
+    positive-text="保存"
+    negative-text="取消"
+    :loading="teachingLoading"
+    :mask-closable="false"
+    :closable="!teachingLoading"
+    @positive-click="saveTeaching"
+    @negative-click="teachingTeacher = null"
+    @close="teachingTeacher = null"
+  >
+    <NFormItem label="学年起始年份"
+      ><YearPicker v-model="teachingYear"
+    /></NFormItem>
+    <NFormItem label="学期"
+      ><NSelect
+        v-model:value="teachingTerm"
+        :options="[
+          { label: '上学期', value: 1 },
+          { label: '下学期', value: 2 },
+        ]"
+    /></NFormItem>
+    <NFormItem label="科目"
+      ><NSelect
+        v-model:value="teachingSubject"
+        :options="subjectOptions"
+        placeholder="选择科目"
+    /></NFormItem>
+    <NFormItem label="任课班级"
+      ><NSelect
+        v-model:value="teachingClasses"
+        :options="activeClasses"
+        multiple
+        filterable
+        placeholder="选择一个或多个班级"
+    /></NFormItem>
+    <NText depth="3"
+      >保存将更新该教师在所选学年、学期和科目的在用班级。已有课表的任课须先移除课表才能取消。</NText
+    >
+    <p>
+      <NText depth="3"
+        >取消科目任课不会自动移除用户资料中已有的任课班级，需要时可在编辑用户中调整。</NText
+      >
+    </p>
+  </NModal>
   <NModal
     :show="!!pending"
     preset="dialog"
@@ -335,13 +507,20 @@ async function resetPassword() {
 
 <style scoped>
 .class-menu {
-  max-height: 60vh;
-  overflow-y: auto;
+  min-height: 0;
+}
+
+.class-card {
+  height: 100%;
 }
 
 @media (max-width: 600px) {
+  .class-card {
+    height: auto;
+  }
   .class-menu {
     max-height: 240px;
+    overflow-y: auto;
   }
 }
 </style>

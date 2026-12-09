@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { classLabel } from "../../../../shared/school";
-import { hashPassword, usernamePattern } from "../services/password";
+import { hashPassword } from "../services/password";
 import {
   access,
   cleanText,
@@ -256,16 +256,20 @@ userRoutes.get("/:id", access("system:user:list"), async (c) => {
 
 userRoutes.post("/", access("system:user:add"), async (c) => {
   const body = await jsonBody(c.req);
-  const username =
-    typeof body?.username === "string" ? body.username.trim() : "";
-  if (
-    !body ||
-    !cleanText(body.name, 100) ||
-    !usernamePattern.test(username) ||
-    !isIdentity(body.role)
-  )
+  const username = typeof body?.username === "string" ? body.username : "";
+  if (!body || !cleanText(body.name, 100) || !isIdentity(body.role))
     return c.json({ error: "请填写姓名、有效的登录名和账号身份。" }, 400);
   const role = body.role;
+  if (!/^[0-9]{1,64}$/.test(username))
+    return c.json(
+      {
+        error:
+          role === "student"
+            ? "学号须为 1 至 64 位数字。"
+            : "工号须为 1 至 64 位数字。",
+      },
+      400,
+    );
   if (role === "student" && !(await existingClass(c.env.DB, body.classId)))
     return c.json({ error: "请选择可用的班级。" }, 400);
   const id = crypto.randomUUID();

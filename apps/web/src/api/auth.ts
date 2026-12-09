@@ -17,6 +17,19 @@ export type LoginInput = {
   captcha: string;
 };
 
+export type Profile = {
+  username: string;
+  role: User["role"];
+  name: string | null;
+  studentClass: string | null;
+  teachingClasses: string[];
+  headClass: string | null;
+};
+
+export async function getProfile() {
+  return (await apiClient.get<{ profile: Profile }>("/profile")).data.profile;
+}
+
 export async function getCurrentUser() {
   const token = getToken();
   if (!token) return null;
