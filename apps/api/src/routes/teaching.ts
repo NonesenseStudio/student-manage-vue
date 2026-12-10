@@ -191,6 +191,22 @@ teachingRoutes.post("/:action", access("school:teaching:edit"), async (c) => {
       "INSERT INTO timetable_entries(assignment_id,weekday,period) VALUES (?,?,?)";
     args = [body.assignmentId, body.weekday, body.period];
   } else if (
+    action === "update-entry" &&
+    integer(body.id, 1, 2147483647) &&
+    integer(body.assignmentId, 1, 2147483647)
+  ) {
+    sql = `UPDATE timetable_entries SET assignment_id=? WHERE id=? AND EXISTS (
+      SELECT 1 FROM course_assignments old JOIN course_assignments next
+        ON next.academic_year=old.academic_year AND next.term=old.term AND next.class_id=old.class_id
+      WHERE old.id=timetable_entries.assignment_id AND next.id=? AND NOT EXISTS (
+        SELECT 1 FROM timetable_entries e JOIN course_assignments other ON other.id=e.assignment_id
+        WHERE e.id<>timetable_entries.id AND e.weekday=timetable_entries.weekday AND e.period=timetable_entries.period
+          AND other.academic_year=next.academic_year AND other.term=next.term
+          AND (other.class_id=next.class_id OR other.teacher_id=next.teacher_id)
+      )
+    )`;
+    args = [body.assignmentId, body.id, body.assignmentId];
+  } else if (
     action === "delete-assignment" &&
     integer(body.id, 1, 2147483647)
   ) {

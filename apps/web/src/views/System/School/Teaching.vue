@@ -72,9 +72,7 @@ const subjectName = ref(""),
   subjectEnabled = ref(1);
 const subjectId = ref<number | null>(null),
   teacherId = ref<string | null>(null);
-const weekday = ref(1),
-  period = ref(1),
-  assignmentId = ref<number | null>(null);
+const cellVersion = ref(0);
 const examName = ref(""),
   examId = ref<number | null>(null),
   examSubjectId = ref<number | null>(null),
@@ -166,6 +164,22 @@ async function save(action: string, input: Record<string, unknown>) {
     busy.value = false;
   }
 }
+async function saveCell(
+  day: number,
+  period: number,
+  assignmentId: number | null,
+) {
+  const entry = cell(day, period);
+  if (assignmentId === (entry?.assignmentId ?? null)) return;
+  if (assignmentId === null) {
+    if (entry) await save("delete-entry", { id: entry.id });
+  } else if (entry) {
+    await save("update-entry", { id: entry.id, assignmentId });
+  } else {
+    await save("entry", { assignmentId, weekday: day, period });
+  }
+  cellVersion.value++;
+}
 async function saveSubject() {
   if (
     await save(editingSubject.value ? "subject-update" : "subject", {
@@ -205,7 +219,6 @@ async function loadScores() {
 }
 watch([examSubjectId, classId], () => void loadScores());
 watch([year, term], () => {
-  assignmentId.value = null;
   examId.value = null;
   examSubjectId.value = null;
 });
@@ -358,33 +371,6 @@ onMounted(() => {
           ><NText
             >每周一至周五，每天最多 8 节。请选择上方学年、学期和班级。</NText
           >
-          <NSpace v-if="canEdit" align="center"
-            ><NSelect
-              v-model:value="assignmentId"
-              class="wide"
-              :options="assignmentOptions"
-              placeholder="选择任课"
-            /><NSelect
-              v-model:value="weekday"
-              class="short"
-              :options="
-                [1, 2, 3, 4, 5].map((v) => ({
-                  label: '周' + ['一', '二', '三', '四', '五'][v - 1],
-                  value: v,
-                }))
-              "
-            /><NInputNumber
-              v-model:value="period"
-              :min="1"
-              :max="8"
-              :precision="0"
-            /><NButton
-              type="primary"
-              :loading="busy"
-              @click="save('entry', { assignmentId, weekday, period })"
-              >添加课程</NButton
-            ></NSpace
-          >
           <div class="table-scroll">
             <NTable bordered size="small"
               ><thead>
@@ -402,16 +388,21 @@ onMounted(() => {
                 <tr v-for="p in 8" :key="p">
                   <td>第 {{ p }} 节</td>
                   <td v-for="day in 5" :key="day">
-                    <template v-if="cell(day, p)"
-                      >{{ entryLabel(cell(day, p)!) }}
-                      <NButton
-                        v-if="canEdit"
-                        text
-                        type="error"
-                        @click="save('delete-entry', { id: cell(day, p)!.id })"
-                        >移除</NButton
-                      ></template
-                    >
+                    <NSelect
+                      v-if="canEdit"
+                      :key="cellVersion"
+                      :value="cell(day, p)?.assignmentId ?? null"
+                      :options="assignmentOptions"
+                      :disabled="busy || !classId || !year"
+                      :aria-label="`周${['一', '二', '三', '四', '五'][day - 1]}第 ${p} 节任课`"
+                      placeholder="选择任课"
+                      clearable
+                      filterable
+                      @update:value="(value) => saveCell(day, p, value)"
+                    />
+                    <template v-else-if="cell(day, p)">{{
+                      entryLabel(cell(day, p)!)
+                    }}</template>
                   </td>
                 </tr>
               </tbody></NTable
@@ -550,6 +541,6 @@ onMounted(() => {
   overflow-x: auto;
 }
 .table-scroll table {
-  min-width: 720px;
+  min-width: 1000px;
 }
 </style>
