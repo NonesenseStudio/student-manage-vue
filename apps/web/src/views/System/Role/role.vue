@@ -38,17 +38,46 @@ const MenuPermissionTree = defineComponent({
   props: { modelValue: Array as PropType<string[]> },
   emits: ["update:modelValue"],
   setup(props, { emit }) {
-    return () =>
-      h(NTree, {
-        class: "role-menu-tree",
-        data: permissionTree.value,
-        checkedKeys: props.modelValue ?? [],
-        checkable: true,
-        cascade: false,
-        checkOnClick: true,
-        defaultExpandAll: true,
-        "onUpdate:checkedKeys": (keys) => emit("update:modelValue", keys),
-      });
+    return () => {
+      const selected = new Set(props.modelValue ?? []);
+      const pages: string[] = [],
+        buttons: string[] = [];
+      let sensitive = false;
+      function visit(items: MenuTree[]) {
+        for (const m of items) {
+          if (!m.enabled) continue;
+          if (selected.has(m.id)) {
+            if (m.type === "page") pages.push(m.title);
+            if (m.type === "button") buttons.push(m.title);
+            if (
+              m.permission?.match(
+                /^system:(role|menu|user):(edit|add|remove|resetPwd|export)$/,
+              )
+            )
+              sensitive = true;
+          }
+          visit(m.children ?? []);
+        }
+      }
+      visit(menus.value);
+      return h("div", [
+        h("div", "已授权页面：" + (pages.join("、") || "无")),
+        h("div", "已授权操作：" + (buttons.join("、") || "无")),
+        sensitive
+          ? h("strong", "包含账号、数据导出或权限管理操作，请核对授权范围。")
+          : null,
+        h(NTree, {
+          class: "role-menu-tree",
+          data: permissionTree.value,
+          checkedKeys: props.modelValue ?? [],
+          checkable: true,
+          cascade: false,
+          checkOnClick: true,
+          defaultExpandAll: true,
+          "onUpdate:checkedKeys": (keys) => emit("update:modelValue", keys),
+        }),
+      ]);
+    };
   },
 });
 
@@ -170,6 +199,7 @@ const api: CrudApi = {
     }),
   update: (id, data) =>
     management.updateRole(id, {
+      version: data.version,
       code: data.code,
       name: data.name,
       description: data.description ?? "",

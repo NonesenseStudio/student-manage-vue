@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gradeLabel } from "../../../../../../shared/school";
 import { ref, shallowRef, computed } from "vue";
 import { NButton, NFormItem, NModal, NText, useMessage } from "naive-ui";
 import CrudListPage from "@/components/CrudListPage/index.vue";
@@ -12,6 +13,7 @@ import type {
 import { useAuthStore } from "@/stores/auth";
 import {
   archiveClass,
+  archiveClasses,
   createClass,
   getClasses,
   getTeacherOptions,
@@ -24,6 +26,18 @@ const page = ref<InstanceType<typeof CrudListPage> | null>(null);
 const auth = useAuthStore();
 const message = useMessage();
 const academicYear = ref<number | null>(null);
+const classes = shallowRef<SchoolClass[]>([]);
+const changes = computed(() => {
+  const counts = new Map<string, number>();
+  if (yearInput.value === null) return [];
+  for (const c of classes.value) {
+    if (c.archivedYear !== null) continue;
+    const next = gradeLabel(c.entryYear, yearInput.value, null);
+    const label = c.grade === next ? next : c.grade + " → " + next;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return Array.from(counts);
+});
 const yearOpen = ref(false);
 const yearInput = ref<number | null>(null);
 const pendingArchive = shallowRef<SchoolClass | null>(null);
@@ -128,6 +142,7 @@ const api: CrudApi = {
   async list() {
     const result = await getClasses();
     academicYear.value = result.academicYear;
+    classes.value = result.items;
     const groups = new Map<string, SchoolClass[]>();
     for (const item of result.items) {
       if (!groups.has(item.grade)) groups.set(item.grade, []);
@@ -146,16 +161,42 @@ const api: CrudApi = {
   update: (id, data) => updateClass(id, formInput(data)),
 };
 
+const batchOpen = ref(false);
+const graduating = computed(() =>
+  classes.value.filter((c) => c.grade === "待归档"),
+);
+async function archiveAll() {
+  if (!academicYear.value || submitting.value) return false;
+  submitting.value = true;
+  try {
+    await archiveClasses(
+      academicYear.value,
+      graduating.value.map((c) => c.id),
+    );
+    batchOpen.value = false;
+    message.success("毕业班已归档。");
+    await page.value?.refresh();
+  } catch {
+  } finally {
+    submitting.value = false;
+  }
+  return false;
+}
 function openYear() {
   yearInput.value = academicYear.value;
   yearOpen.value = true;
 }
 
 async function saveYear() {
-  if (yearInput.value === null || submitting.value) return false;
+  if (
+    yearInput.value === null ||
+    academicYear.value === null ||
+    submitting.value
+  )
+    return false;
   submitting.value = true;
   try {
-    await updateSchoolYear(yearInput.value);
+    await updateSchoolYear(yearInput.value, academicYear.value);
     yearOpen.value = false;
     message.success("当前学年已更新。");
     await page.value?.refresh();
@@ -204,7 +245,12 @@ async function confirmArchive() {
         >新增班级</NButton
       >
     </template>
-    <template #toolbar-right>
+    <template #toolbar-right
+      ><NButton
+        v-if="graduating.length && auth.hasPermission('system:class:archive')"
+        @click="batchOpen = true"
+        >批量毕业归档</NButton
+      >
       <NText v-if="academicYear !== null"
         >当前学年 {{ academicYear }}–{{ academicYear + 1 }}</NText
       >
@@ -216,10 +262,39 @@ async function confirmArchive() {
     </template>
   </CrudListPage>
   <NModal
+    :show="batchOpen"
+    preset="dialog"
+    title="批量毕业归档"
+    positive-text="全部归档"
+    negative-text="取消"
+    :loading="submitting"
+    :mask-closable="false"
+    :closable="!submitting"
+    @positive-click="archiveAll"
+    @negative-click="batchOpen = false"
+    @close="batchOpen = false"
+  >
+    <p>{{ graduating.map((c) => c.name).join("、") }}</p>
+    <p>
+      共 {{ graduating.length }} 个毕业班，保留
+      {{
+        graduating.reduce((n, c) => n + c.studentCount, 0)
+      }}
+      名学生的记录，结束
+      {{
+        graduating.filter((c) => c.headTeacherId).length
+      }}
+      位班主任的指派。学生账号状态保持不变。
+    </p>
+  </NModal>
+  <NModal
     :show="yearOpen"
     preset="dialog"
     title="切换学年"
-    positive-text="保存"
+    positive-text="确认切换"
+    :positive-button-props="{
+      disabled: !yearInput || yearInput === academicYear,
+    }"
     negative-text="取消"
     :loading="submitting"
     :closable="!submitting"
@@ -231,7 +306,19 @@ async function confirmArchive() {
     <NFormItem label="学年起始年份">
       <YearPicker v-model="yearInput" />
     </NFormItem>
-    <p>保存后，各班级按入学年份显示对应年级。</p>
+    <p
+      v-if="
+        yearInput &&
+        academicYear &&
+        (yearInput < academicYear || yearInput > academicYear + 1)
+      "
+    >
+      本次将回退或跨学年切换，请核对目标年份。
+    </p>
+    <p v-for="[label, count] in changes" :key="label">
+      {{ label }} · {{ count }} 个班级
+    </p>
+    <p>学生所属班级保持不变，毕业班需另行归档。</p>
   </NModal>
   <NModal
     :show="!!pendingArchive"
@@ -242,7 +329,9 @@ async function confirmArchive() {
     :content="
       '确认归档' +
       (pendingArchive?.name ?? '') +
-      '？归档后将保留学生记录，并结束当前班主任指派。'
+      '？将保留 ' +
+      pendingArchive?.studentCount +
+      ' 名学生的记录，并结束当前班主任指派。'
     "
     :loading="submitting"
     :closable="!submitting"

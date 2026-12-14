@@ -8,6 +8,7 @@ export type Person = {
   name: string | null;
   role: PersonRole;
   disabled: number;
+  version: number;
   classId: number | null;
   className: string | null;
   teachingClassIds?: number[];
@@ -18,6 +19,7 @@ export type SchoolClass = {
   id: number;
   name: string;
   grade: string;
+  studentCount: number;
   entryYear: number | null;
   classNumber: number | null;
   archivedYear: number | null;
@@ -56,7 +58,7 @@ export async function createPerson(
 
 export const updatePerson = (
   id: string,
-  input: PersonInput & { disabled: boolean },
+  input: PersonInput & { disabled: boolean; version: number },
 ) => apiClient.put("/users/" + encodeURIComponent(id), input);
 
 export async function resetPersonPassword(id: string) {
@@ -101,8 +103,10 @@ export const createClass = (input: ClassInput) =>
   apiClient.post("/classes", input);
 export const updateClass = (id: number, input: ClassInput) =>
   apiClient.put("/classes/" + id, input);
-export const updateSchoolYear = (academicYear: number) =>
-  apiClient.put("/classes/school-year", { academicYear });
+export const updateSchoolYear = (academicYear: number, previousYear: number) =>
+  apiClient.put("/classes/school-year", { academicYear, previousYear });
+export const archiveClasses = (year: number, classIds: number[]) =>
+  apiClient.post("/classes/archive-batch", { year, classIds });
 export const archiveClass = (id: number) =>
   apiClient.post("/classes/" + id + "/archive", {});
 

@@ -41,6 +41,10 @@ export const access = (permission?: Permission) =>
     return next();
   });
 
+export const batchBodyLimit = bodyLimit({
+  maxSize: 128 * 1024,
+  onError: (c) => c.json({ error: "名单过长，请分批处理。" }, 413),
+});
 export const managementBodyLimit = bodyLimit({
   maxSize: 16384,
   onError: (c) => c.json({ error: "请求过大。" }, 413),

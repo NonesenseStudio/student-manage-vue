@@ -13,6 +13,11 @@ export function isSystemPermission(permission: Permission) {
 }
 
 const pagePermissions: Record<string, Permission> = {
+  "/System/School/Assignments.vue": "school:assignment:list",
+  "/System/School/Timetable.vue": "school:timetable:list",
+  "/System/School/Exams.vue": "school:exam:list",
+  "/System/School/Scores.vue": "school:score:list",
+  "/System/School/Audit.vue": "school:audit:list",
   "/System/User/Users.vue": "system:user:list",
   "/System/School/Classes.vue": "system:class:list",
   "/System/School/Teaching.vue": "school:teaching:list",

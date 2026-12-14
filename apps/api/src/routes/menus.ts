@@ -1,3 +1,4 @@
+import { audited } from "../services/audit";
 import { Hono } from "hono";
 import {
   menuLayouts,
@@ -165,11 +166,11 @@ menuRoutes.post("/", access("system:menu:add"), async (c) => {
   if (!menu) return c.json({ error: "请检查菜单类型、路由和显示设置。" }, 400);
   const id = crypto.randomUUID();
   try {
-    await c.env.DB.prepare(
-      "INSERT INTO menus (id, parent_id, type, title, name, path, component, layout, icon, sort, enabled, hidden, permission) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-      .bind(id, ...menu)
-      .run();
+    await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare(
+        "INSERT INTO menus (id, parent_id, type, title, name, path, component, layout, icon, sort, enabled, hidden, permission) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(id, ...menu),
+    ]);
   } catch {
     return c.json(
       { error: "路由名称、地址或同一页面的按钮权限已存在，或上级菜单不可用。" },
@@ -186,11 +187,11 @@ menuRoutes.put("/:id", access("system:menu:edit"), async (c) => {
   const menu = readMenu(await jsonBody(c.req));
   if (!menu) return c.json({ error: "请检查菜单类型、路由和显示设置。" }, 400);
   try {
-    const result = await c.env.DB.prepare(
-      "UPDATE menus SET parent_id = ?, type = ?, title = ?, name = ?, path = ?, component = ?, layout = ?, icon = ?, sort = ?, enabled = ?, hidden = ?, permission = ? WHERE id = ?",
-    )
-      .bind(...menu, id)
-      .run();
+    const [result] = await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare(
+        "UPDATE menus SET parent_id = ?, type = ?, title = ?, name = ?, path = ?, component = ?, layout = ?, icon = ?, sort = ?, enabled = ?, hidden = ?, permission = ? WHERE id = ?",
+      ).bind(...menu, id),
+    ]);
     return result.meta.changes
       ? c.body(null, 204)
       : c.json({ error: "菜单不存在。" }, 404);
@@ -207,9 +208,9 @@ menuRoutes.delete("/:id", access("system:menu:remove"), async (c) => {
   if (isFixedMenu(id))
     return c.json({ error: "该菜单是固定管理功能，无法删除。" }, 400);
   try {
-    const result = await c.env.DB.prepare("DELETE FROM menus WHERE id = ?")
-      .bind(id)
-      .run();
+    const [result] = await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare("DELETE FROM menus WHERE id = ?").bind(id),
+    ]);
     return result.meta.changes
       ? c.body(null, 204)
       : c.json({ error: "菜单不存在。" }, 404);

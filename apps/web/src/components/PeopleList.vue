@@ -24,6 +24,38 @@ import type {
 import * as people from "@/api/people";
 import { useAuthStore } from "@/stores/auth";
 
+import StudentBatch from "./StudentBatch.vue";
+const details = ref<{
+  title: string;
+  items: { role: string; title: string; type: string }[];
+  classes: string[];
+} | null>(null);
+async function inspectUser(row: CrudRecord) {
+  try {
+    const [account, grants] = await Promise.all([
+      people.getPerson(row.id),
+      apiClient.get("/users/" + encodeURIComponent(row.id) + "/grants"),
+    ]);
+    details.value = {
+      title:
+        (account.name ?? account.username) +
+        "（" +
+        account.username +
+        "）" +
+        (account.disabled ? " · 已停用" : ""),
+      items: grants.data.items,
+      classes: classes.value
+        .filter(
+          (c) =>
+            c.id === account.classId ||
+            account.teachingClassIds?.includes(c.id) ||
+            c.headTeacherId === row.id,
+        )
+        .map((c) => c.name + (c.headTeacherId === row.id ? "（班主任）" : "")),
+    };
+  } catch {}
+}
+const filtersApplied = shallowRef<Record<string, unknown>>({});
 const auth = useAuthStore();
 const message = useMessage();
 type CourseAssignment = {
@@ -34,6 +66,7 @@ type CourseAssignment = {
   teacherId: string;
 };
 type TeachingData = {
+  teachers: { id: string; version: number }[];
   academicYear: number;
   subjects: { id: number; name: string; enabled: number }[];
   assignments: CourseAssignment[];
@@ -103,7 +136,9 @@ async function openTeaching(row: CrudRecord) {
   teachingLoading.value = true;
   try {
     const [result, loaded] = await Promise.all([
-      apiClient.get<TeachingData>("/teaching"),
+      apiClient.get<TeachingData>("/teaching/assignment", {
+        params: { teacherId: row.id },
+      }),
       loadOptions(),
     ]);
     if (!loaded) return;
@@ -135,6 +170,9 @@ async function saveTeaching() {
         term: teachingTerm.value,
         subjectId: teachingSubject.value,
         classIds: teachingClasses.value,
+        version: teachingData.value?.teachers.find(
+          (t) => t.id === teachingTeacher.value?.id,
+        )?.version,
       },
     );
     teachingTeacher.value = null;
@@ -222,16 +260,7 @@ const form = computed<FormItemConfig[]>(() => [
     props: { filterable: true },
     visible: (row) => row.role === "student",
   },
-  {
-    field: "teachingClassIds",
-    label: "任课班级",
-    type: "select",
-    span: 24,
-    options: activeClasses.value,
-    props: { filterable: true, multiple: true },
-    defaultValue: [],
-    visible: (row) => row.role === "teacher",
-  },
+
   {
     field: "roleIds",
     label: "附加角色",
@@ -276,16 +305,22 @@ const columns: ColumnConfig[] = [
   {
     type: "action",
     label: "操作",
-    width: 240,
+    width: 300,
     actions: [
+      {
+        label: "详情",
+        type: "primary",
+        show: () => auth.user?.role === "admin",
+        onClick: (row) => void inspectUser(row),
+      },
       {
         label: "配置任课",
         type: "primary",
         show: (row) =>
           row.role === "teacher" &&
           auth.user?.role === "admin" &&
-          auth.hasPermission("school:teaching:list") &&
-          auth.hasPermission("school:teaching:edit"),
+          auth.hasPermission("school:assignment:list") &&
+          auth.hasPermission("school:assignment:edit"),
         onClick: (row) => void openTeaching(row),
       },
       {
@@ -312,13 +347,14 @@ function profile(data: CrudRecord) {
     ? { name: data.name, classId: data.classId }
     : {
         name: data.name,
-        teachingClassIds: data.teachingClassIds,
+
         roleIds: data.roleIds,
       };
 }
 
 const api: CrudApi = {
   page: async ({ pageNum, pageSize, ...filters }) => {
+    filtersApplied.value = filters;
     const result = await people.getPeople({
       ...filters,
       classId: classKey.value === "all" ? null : classKey.value,
@@ -342,6 +378,7 @@ const api: CrudApi = {
     people.updatePerson(id, {
       ...profile(data),
       disabled: data.disabled,
+      version: data.version,
     }),
 };
 
@@ -349,9 +386,7 @@ async function openAdd() {
   if (!(await loadOptions())) return;
   const selected = selectedClass.value;
   if (selected && selected.archivedYear !== null) return;
-  page.value?.openAddDialog(
-    selected ? { classId: selected.id, teachingClassIds: [selected.id] } : {},
-  );
+  page.value?.openAddDialog(selected ? { classId: selected.id } : {});
 }
 
 function selectClass(key: string | number) {
@@ -413,8 +448,33 @@ async function resetPassword() {
         @click="openAdd"
         >新增用户</NButton
       >
+      <StudentBatch
+        v-if="auth.user?.role === 'admin'"
+        :classes="classes"
+        :selected="selectedClass"
+        :filters="filtersApplied"
+        @refresh="page?.refresh()"
+      />
     </template>
   </CrudListPage>
+  <NModal
+    :show="!!details"
+    preset="card"
+    :title="details?.title"
+    style="width: min(560px, 94vw)"
+    @close="details = null"
+  >
+    <p>关联班级：{{ details?.classes.join("、") || "无" }}</p>
+    <strong>角色授权</strong>
+    <p>实际访问还受账号状态、身份和班级范围限制。</p>
+    <div style="max-height: 45vh; overflow: auto">
+      <p v-if="!details?.items.length">暂无页面或操作授权</p>
+      <p v-for="(item, i) in details?.items" :key="i">
+        {{ item.role }} · {{ item.type === "page" ? "页面" : "操作" }} ·
+        {{ item.title }}
+      </p>
+    </div>
+  </NModal>
   <NModal
     :show="!!teachingTeacher"
     preset="dialog"
@@ -457,9 +517,7 @@ async function resetPassword() {
       >保存将更新该教师在所选学年、学期和科目的在用班级。已有课表的任课须先移除课表才能取消。</NText
     >
     <p>
-      <NText depth="3"
-        >取消科目任课不会自动移除用户资料中已有的任课班级，需要时可在编辑用户中调整。</NText
-      >
+      <NText depth="3">个人中心按当前学年的科目任课显示班级。</NText>
     </p>
   </NModal>
   <NModal

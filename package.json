@@ -7,7 +7,7 @@
     "dev": "pnpm --dir apps/api dev",
     "build": "pnpm --dir apps/web build && pnpm --dir apps/api check",
     "check": "pnpm --dir apps/api check",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test apps/api/scripts/school.test.mjs"
   },
   "keywords": [],
   "author": "",

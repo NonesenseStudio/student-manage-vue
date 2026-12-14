@@ -1,3 +1,4 @@
+import { audited } from "../services/audit";
 import { Hono } from "hono";
 import {
   classLabel,
@@ -57,7 +58,7 @@ classRoutes.get("/", access("system:class:list"), async (c) => {
   const [settings, rows] = await c.env.DB.batch<Record<string, unknown>>([
     c.env.DB.prepare("SELECT academic_year FROM school_settings WHERE id = 1"),
     c.env.DB.prepare(
-      "SELECT c.id, c.name, c.entry_year AS entryYear, c.class_number AS classNumber, c.archived_year AS archivedYear, c.head_teacher_id AS headTeacherId, t.name AS headTeacherName FROM classes c LEFT JOIN teachers t ON t.user_id = COALESCE(c.head_teacher_id, c.archived_head_teacher_id) ORDER BY c.archived_year IS NOT NULL, c.entry_year DESC, c.class_number, c.name, c.id",
+      "SELECT c.id, c.name,(SELECT COUNT(*) FROM students s WHERE s.class_id=c.id) AS studentCount, c.entry_year AS entryYear, c.class_number AS classNumber, c.archived_year AS archivedYear, c.head_teacher_id AS headTeacherId, t.name AS headTeacherName FROM classes c LEFT JOIN teachers t ON t.user_id = COALESCE(c.head_teacher_id, c.archived_head_teacher_id) ORDER BY c.archived_year IS NOT NULL, c.entry_year DESC, c.class_number, c.name, c.id",
     ),
   ]);
   const academicYear = Number(settings.results[0]?.academic_year);
@@ -93,11 +94,13 @@ classRoutes.put(
     const body = await jsonBody(c.req);
     if (!inRange(body?.academicYear, minSchoolYear, maxSchoolYear))
       return c.json({ error: "请填写有效的学年起始年份。" }, 400);
-    await c.env.DB.prepare(
-      "UPDATE school_settings SET academic_year = ? WHERE id = 1",
-    )
-      .bind(body.academicYear)
-      .run();
+    const [result] = await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare(
+        "UPDATE school_settings SET academic_year=? WHERE id=1 AND academic_year=?",
+      ).bind(body.academicYear, body.previousYear ?? null),
+    ]);
+    if (!result?.meta.changes)
+      return c.json({ error: "当前学年已变化，请刷新后重试。" }, 409);
     return c.body(null, 204);
   },
 );
@@ -123,11 +126,19 @@ classRoutes.put("/:id", access("system:class:edit"), async (c) => {
   if (!Number.isSafeInteger(id) || !data)
     return c.json({ error: "班级信息不正确。" }, 400);
   try {
-    const row = await c.env.DB.prepare(
-      "UPDATE classes SET name = ?, entry_year = ?, class_number = ?, head_teacher_id = ? WHERE id = ? AND archived_year IS NULL RETURNING id",
-    )
-      .bind(data.name, data.entryYear, data.classNumber, data.headTeacherId, id)
-      .first();
+    const row = (
+      await audited(c.env.DB, c.get("user"), [
+        c.env.DB.prepare(
+          "UPDATE classes SET name = ?, entry_year = ?, class_number = ?, head_teacher_id = ? WHERE id = ? AND archived_year IS NULL RETURNING id",
+        ).bind(
+          data.name,
+          data.entryYear,
+          data.classNumber,
+          data.headTeacherId,
+          id,
+        ),
+      ])
+    )[0]?.results[0];
     return row
       ? c.body(null, 204)
       : c.json({ error: "班级不存在或已归档。" }, 404);
@@ -139,15 +150,50 @@ classRoutes.put("/:id", access("system:class:edit"), async (c) => {
   }
 });
 
+classRoutes.post(
+  "/archive-batch",
+  access("system:class:archive"),
+  async (c) => {
+    const b = await jsonBody(c.req),
+      ids = b?.classIds;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      !ids.every(Number.isSafeInteger) ||
+      !Number.isSafeInteger(b?.year)
+    )
+      return c.json({ error: "请确认待归档班级和学年。" }, 400);
+    const [result] = await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare(
+        `WITH eligible AS MATERIALIZED (
+ SELECT id FROM classes WHERE id IN (SELECT value FROM json_each(?)) AND archived_year IS NULL AND entry_year+?<=? AND ?=(SELECT academic_year FROM school_settings WHERE id=1))
+ UPDATE classes SET archived_year=?,archived_head_teacher_id=head_teacher_id,head_teacher_id=NULL
+ WHERE id IN eligible AND (SELECT COUNT(*) FROM eligible)=?`,
+      ).bind(
+        JSON.stringify(ids),
+        schoolYears,
+        b?.year,
+        b?.year,
+        b?.year,
+        ids.length,
+      ),
+    ]);
+    if (!result?.meta.changes)
+      return c.json({ error: "学年或班级状态已变化，请重新确认。" }, 409);
+    return c.body(null, 204);
+  },
+);
 classRoutes.post("/:id/archive", access("system:class:archive"), async (c) => {
   const id = Number(c.req.param("id"));
   if (!Number.isSafeInteger(id))
     return c.json({ error: "班级编号不正确。" }, 400);
-  const row = await c.env.DB.prepare(
-    "UPDATE classes SET archived_year = (SELECT academic_year FROM school_settings WHERE id = 1), archived_head_teacher_id = head_teacher_id, head_teacher_id = NULL WHERE id = ? AND archived_year IS NULL AND entry_year + ? <= (SELECT academic_year FROM school_settings WHERE id = 1) RETURNING id",
-  )
-    .bind(id, schoolYears)
-    .first();
+  const row = (
+    await audited(c.env.DB, c.get("user"), [
+      c.env.DB.prepare(
+        "UPDATE classes SET archived_year = (SELECT academic_year FROM school_settings WHERE id = 1), archived_head_teacher_id = head_teacher_id, head_teacher_id = NULL WHERE id = ? AND archived_year IS NULL AND entry_year + ? <= (SELECT academic_year FROM school_settings WHERE id = 1) RETURNING id",
+      ).bind(id, schoolYears),
+    ])
+  )[0]?.results[0];
   return row
     ? c.body(null, 204)
     : c.json({ error: "该班级尚未满足毕业归档条件，或已经归档。" }, 409);

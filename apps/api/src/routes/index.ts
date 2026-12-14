@@ -1,3 +1,4 @@
+import { examRoutes } from "./exams";
 import { Hono } from "hono";
 import type { Bindings } from "../types/bindings";
 import { authRoutes } from "./auth";
@@ -15,6 +16,7 @@ apiRoutes.get("/health", (c) => c.json({ ok: true }));
 apiRoutes.route("/captcha", captchaRoutes);
 apiRoutes.route("/auth", authRoutes);
 apiRoutes.route("/profile", profileRoutes);
+apiRoutes.route("/exams", examRoutes);
 apiRoutes.route("/teaching", teachingRoutes);
 apiRoutes.route("/users", userRoutes);
 apiRoutes.route("/classes", classRoutes);

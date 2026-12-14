@@ -2,7 +2,7 @@
 
 一个用于个人项目展示的学生信息管理系统，采用 Vue 3 构建前端，使用 Hono 和 Cloudflare Workers 提供服务，并选用 Cloudflare D1 作为数据库。
 
-项目已实现账号登录、统一用户管理、班级升年级及毕业归档，以及基于权限标识的菜单和操作授权。首页仍为基础占位页面，成绩、课程和学生自助服务待开发。
+项目已实现账号登录、统一用户管理、班级升年级及毕业归档，以及基于权限标识的菜单和操作授权。管理员可管理任课、课表、考试及成绩，师生首页提供个人课表，学生可查本人已发布的成绩。升级前请阅读[迁移说明](docs/modules/school-upgrade.md)。
 
 ## 技术栈
 
@@ -101,7 +101,7 @@ pnpm --dir apps/api exec wrangler deploy
 | `pnpm check`                       | 检查后端 TypeScript 类型     |
 | `pnpm --dir apps/api create-admin` | 新建本地管理员并生成随机密码 |
 
-根目录的 `pnpm test` 目前是返回失败的占位命令，项目尚无业务自动化测试。
+根目录执行 `pnpm test`，使用 Node.js 24 的内置测试运行器和 SQLite，在隔离数据上运行 Hono 接口回归测试。
 
 ## 项目文档
 
